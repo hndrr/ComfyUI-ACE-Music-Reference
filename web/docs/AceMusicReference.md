@@ -1,42 +1,59 @@
-Use a singing voice, a musical style, or both to generate a new song.
+Generate a song from a voice, a musical style, or both.
 
 ## Connect the inputs
 
-Choose ACE Music v1 Flash in **Load Checkpoint**. Connect MODEL, CLIP and VAE to this node.
+1. Select ACE Music v1 Flash in **Load Checkpoint**.
+2. Connect MODEL, CLIP and VAE to this node.
+3. Add **Load Audio** for each reference.
 
-Use **Load Audio** for each reference. Connect at least one of these inputs.
+Connect one or both inputs.
 
-- `voice_audio` — isolated singing.
-- `style_audio` — a backing track or full mix.
+- `voice_audio` — isolated vocals
+- `style_audio` — backing track or full mix
 
-## Fill in the text fields
+## Text fields
 
-From top to bottom, enter the following.
+Fill these in from top to bottom.
 
-1. **caption** — describe the new song, including genre, instruments and mood.
-2. **lyrics** — the new words to sing. Leave blank for a style-only instrumental.
-3. **voice_lyrics** — the exact words in the selected vocal passage. Leave blank if using style alone.
+1. **caption**\
+   Describe the genre, instruments and mood.
 
-A voice reference requires both sets of lyrics. Prepare your vocal stem and transcript before loading the audio.
+2. **lyrics**\
+   Write the words for the new song.
+
+3. **voice_lyrics**\
+   Enter the exact words in the vocal clip.
+
+For a voice reference, fill in both lyric fields.
+
+For a style-only instrumental, leave both blank.
 
 ## Select 3–20 seconds
 
-Use `voice_start` and `voice_end` for vocals. Use `style_start` and `style_end` for the arrangement.
+- Vocals — `voice_start` and `voice_end`
+- Style — `style_start` and `style_end`
+
+Times are in seconds from the start of each file.
 
 - **1 → 9** selects eight seconds.
 - **6 → -1** starts at six seconds and finds the end automatically.
 - **-1 → -1** selects the passage automatically.
 
-Set both times yourself to match a transcript.
+Set both times to match the words in `voice_lyrics`.
 
 ## Style mode
 
-- **turn** — use the style clip as a previous example. Start here for voice and style together.
-- **slot** — include the clip in the current prompt.
-- **both** — use both methods for the same style clip.
+- **turn** uses the clip as a previous example. Try this first with vocals.
+- **slot** includes the clip in the current prompt.
+- **both** uses both methods for the style clip.
 
 ## Output
 
-Set `duration` to the maximum song length in seconds. Keep `seed` fixed to compare references.
+- `duration` sets the maximum length in seconds.
+- Keep `seed` fixed to compare references.
 
-Connect **song** to **VAE Decode Audio → samples**, then connect the checkpoint’s VAE to the decoder. Send AUDIO to **Save Audio (Advanced)**. The reference passage is removed before decoding.
+1. Connect **song** to **samples** on **VAE Decode Audio**.
+2. Connect the same checkpoint’s VAE to the decoder.
+3. Send AUDIO to **Save Audio (Advanced)**.
+
+The saved song starts after the reference clip.

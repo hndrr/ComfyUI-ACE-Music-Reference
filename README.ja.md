@@ -2,7 +2,10 @@
 
 [English](README.md) · **日本語**
 
-ComfyUI の **ACE Music v1 Flash** で、歌声と曲調を参考に新しい曲を作るカスタムノードです。たとえば、歌声はボーカル音源の8秒間、曲調は別の伴奏の18秒間から取り込めます。片方だけでも使えます。
+ComfyUI の **ACE Music v1 Flash** で、歌声や曲調を参考に新しい曲を作るカスタムノードです。
+
+歌声と伴奏を別々の音源から選び、それぞれの参照区間を指定できます。\
+片方だけでも使えます。
 
 [サンプルワークフロー](example_workflows/voice-style.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [ノードの設定](web/docs/AceMusicReference/ja.md)
 
@@ -10,17 +13,21 @@ ComfyUI の **ACE Music v1 Flash** で、歌声と曲調を参考に新しい曲
 
 ## インストール
 
+すでに **ACE Music Flash · Voice & Style Reference** が入っている場合は、[モデルの配置](#モデルの配置)へ進んでください。
+
 ComfyUI の `main.py` があるフォルダーで実行します。
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
 ```
 
-ComfyUI の PyTorch をそのまま使います。追加の pip インストールは不要です。すでに **ACE Music Flash · Voice & Style Reference** が入っている場合は、次に進んでください。
+ComfyUI の PyTorch をそのまま使います。追加のパッケージは不要です。
 
 ## モデルの配置
 
-Comfy-Org 版の INT8 チェックポイントをお使いなら、**エンコーダーとトークナイザーの計3ファイル**を追加します。ファイル名をクリックするとダウンロードできます。
+ファイル名をクリックするとダウンロードできます。
+
+INT8 チェックポイントをお持ちの場合は、**参照用の3ファイル**だけを追加します。
 
 | ファイル | 用途 |
 | --- | --- |
@@ -29,7 +36,7 @@ Comfy-Org 版の INT8 チェックポイントをお使いなら、**エンコ�
 | [flash-audiotok-lm-lora.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-lora.safetensors) | 音声トークナイザーのアダプター |
 | [flash-audiotok-lm-projector.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-projector.safetensors) | 音声トークナイザーの変換用モデル |
 
-足りないフォルダーを作り、次のように配置して ComfyUI を再起動します。参照用の3ファイルはノードが自動で読み込みます。
+足りないフォルダーを作り、次のように配置します。
 
 ```text
 ComfyUI/models/
@@ -44,27 +51,61 @@ ComfyUI/models/
             └── flash-audiotok-lm-projector.safetensors
 ```
 
+ComfyUI を再起動します。参照用のファイルは自動で読み込まれます。
+
 ## サンプルで曲を作る
 
-1. テンプレート一覧で **ComfyUI-ACE-Music-Reference → voice-style** を開き、左上で ACE Music のチェックポイントを選びます。インストール先の `example_workflows/voice-style.json` をキャンバスにドラッグしても開けます。
-2. 2つの Load Audio で、`vocals.wav` と `style.wav` を手元の音源に差し替えます。音源は同梱していません。片方だけ使う場合は、使わない Load Audio の接続を外します。
-3. 参照する区間を音源ごとに決めます。サンプルでは歌声の **1〜9秒**、伴奏の **6〜24秒** を使います。各区間の長さは **3〜20秒** です。開始と終了を両方 `-1` にすると自動で選びます。
-4. `voice_lyrics` に参照区間で実際に歌っている言葉を、`lyrics` に**新しく歌わせたい歌詞**を入力します。`caption` には作りたい曲のジャンルや楽器、雰囲気を書きます。
-5. **実行する** を押します。サンプルでは `ComfyUI/output/audio/` に FLAC 形式で保存されます。
+### 1. ワークフローを開く
 
-## 歌声と曲調の使い分け
+**テンプレート → ComfyUI-ACE-Music-Reference → voice-style** を選びます。\
+`example_workflows/voice-style.json` をキャンバスにドラッグしても開けます。
 
-| 使いたいもの | 接続する音源 | 歌詞の入力 |
-| --- | --- | --- |
-| 歌声だけ | 分離済みのボーカル → `voice_audio` | `voice_lyrics` と `lyrics` の両方を入力します。 |
-| 曲調だけ | 伴奏または歌入りの曲 → `style_audio` | `voice_lyrics` は空欄です。インストを作る場合は `lyrics` も空にします。 |
-| 歌声と曲調 | 上の2つを両方接続 | `voice_lyrics` にはボーカル音源の歌詞を入力します。 |
+左上の **Load Checkpoint** で ACE Music のチェックポイントを選びます。
 
-**歌声と曲調を両方使うとき**は、音声入力を2つともつなぎ、まず `style_mode = turn` を試してください。`both` は曲調の伝え方を2通り併用する設定です。歌声の参照には `voice_audio` の接続が必要です。
+### 2. 音源と参照区間を選ぶ
 
-歌声の分離と歌詞の書き起こしは事前に済ませてください。歌が入らないときや伴奏が弱いときは、参照区間や `seed` を変えてみてください。
+**Load Audio** で手元の音源を選びます。音源は同梱していません。
 
-参照ノードを選び、**ノード情報** を押すと、ComfyUI の中でも[各設定の説明](web/docs/AceMusicReference/ja.md)を読めます。
+| ファイル名の例 | 接続先 | 用意する音源 | 参照区間の例 |
+| --- | --- | --- | --- |
+| `vocals.wav` | `voice_audio` | 分離済みの歌声 | 1〜9秒 |
+| `style.wav` | `style_audio` | 伴奏または歌入りの曲 | 6〜24秒 |
+
+片方だけ使う場合は、使わない音源の接続を外します。\
+両方使う場合は、まず `style_mode = turn` を試してください。
+
+> `style_mode` の `both` は、同じ曲調を2通りの方法でモデルに渡す設定です。\
+> 歌声と曲調を両方使うには、音声入力を2つともつなぎます。
+
+各音源から **3〜20秒間** を選びます。\
+開始と終了を両方 `-1` にすると、区間を自動で選びます。
+
+### 3. テキストを入力する
+
+中央のノードにある3つの欄に、上から順に入力します。
+
+| 入力欄 | 入力する内容 |
+| --- | --- |
+| `caption` | 作りたい曲のジャンル、楽器、雰囲気 |
+| `lyrics` | 新しく歌わせたい歌詞 |
+| `voice_lyrics` | 参照区間で実際に歌っている言葉 |
+
+**歌声を使う場合**\
+歌声の分離と書き起こしを済ませ、両方の歌詞を入力します。
+
+**曲調だけを使う場合**\
+`voice_lyrics` は空欄にします。インストを作る場合は `lyrics` も空にします。
+
+### 4. 実行して保存する
+
+`duration` に曲の長さの上限を秒で入力し、**実行する** を押します。\
+`ComfyUI/output/audio/` に FLAC 形式で保存されます。
+
+歌声や伴奏が弱いときは、参照区間や `seed` を変えてみてください。
+
+## ノードの設定
+
+中央のノードを選び、**ノード情報** を押すと、[各設定の説明](web/docs/AceMusicReference/ja.md)を読めます。
 
 <details>
 <summary>情報パネルの画面を見る</summary>
@@ -75,9 +116,12 @@ ComfyUI/models/
 
 ## 対応環境とライセンス
 
-ComfyUI の ACE Music 内部 API を使います。サンプルの生成を確認した環境は ComfyUI v0.50.0、PyTorch 2.10.0、NVIDIA L4 です。
+ComfyUI の ACE Music 内部 API を使います。\
+動作確認環境は ComfyUI v0.50.0、PyTorch 2.10.0、NVIDIA L4 です。
 
 - [ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4)（[Apache-2.0](LICENSE)）をもとに、エンコーダー、区間選択、音声トークナイザー、参照用プロンプトの処理を移植しました。
+
 - [tokenizer.py](ace_music_reference/tokenizer.py) の共有層の処理は、[ComfyUI の FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)（[GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)）をもとに、音声の全フレームを出力するように変更しています。
 
-モデルには個別の利用条件があります。[チェックポイント](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)、[エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)の配布条件を確認し、使用許可のある音源を使ってください。
+モデルには個別の利用条件があります。\
+[チェックポイント](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)、[エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)の配布条件を確認し、使用許可のある音源を使ってください。

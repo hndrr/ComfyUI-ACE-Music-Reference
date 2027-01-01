@@ -180,12 +180,12 @@
         "Node name for S&R": "AceMusicReference"
       },
       "widgets_values": [
-        "Japanese indie pop, intimate female lead in Japanese, a clear soaring melody over a full band, soft at first then gradually opening out.",
-        "[Verse]\n水たまりを飛び越えて\n風のほうへ走ろう\n[Chorus]\n遠くで呼んでる\nあの夏の声",
+        "Indie pop with a warm female lead singing in English.\nMuted guitar and soft drums in the verse.\nFull band in the chorus.",
+        "[Verse]\nWe jump the puddles two by two\nThe wind keeps tugging at my shoes\n\n[Chorus]\nI hear you calling through the rain\nAnd it's the first of June again",
         22,
         952361,
         "fixed",
-        "そっと窓をあけて",
+        "I open the window\nAnd let the morning in",
         1,
         9,
         6,
@@ -295,10 +295,10 @@
       "mode": 0,
       "inputs": [],
       "outputs": [],
-      "title": "Text fields · 入力欄の順序",
+      "title": "Text fields in order",
       "properties": {},
       "widgets_values": [
-        "**1. caption**  \nDescribe the new song · 作りたい曲の説明\n\n**2. lyrics**  \nNew lyrics · 新しく歌わせたい歌詞\n\n**3. voice_lyrics**  \nWords in the vocal clip · 参照区間の歌詞"
+        "**1. caption**  \nDescribe the song you want to generate.\n\n**2. lyrics**  \nWrite the lyrics for the new song.\n\n**3. voice_lyrics**  \nEnter the exact words in the vocal clip."
       ],
       "color": "#443922",
       "bgcolor": "#39332a"

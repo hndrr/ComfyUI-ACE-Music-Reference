@@ -2,7 +2,10 @@
 
 **English** · [日本語](README.ja.md)
 
-Generate a new song with **ACE Music v1 Flash** in ComfyUI. Use a vocal stem for the singing voice, a second track for the arrangement, or either one on its own. Each input has its own start and end times.
+Generate a song in ComfyUI with **ACE Music v1 Flash**.
+
+Use a vocal stem for the voice and a backing track for the style.\
+You can use either input on its own or select a different passage from each.
 
 [Example workflow](example_workflows/voice-style.json) · [Installation](#installation) · [Models](#models) · [Node guide](web/docs/AceMusicReference.md)
 
@@ -10,17 +13,21 @@ Generate a new song with **ACE Music v1 Flash** in ComfyUI. Use a vocal stem for
 
 ## Installation
 
-Run this command from the folder that contains ComfyUI’s `main.py`.
+Already have **ACE Music Flash · Voice & Style Reference**? Skip to [Models](#models).
+
+From the folder containing ComfyUI’s `main.py`, run the following command.
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
 ```
 
-The node uses ComfyUI’s existing PyTorch installation. No additional pip packages are required. If your installation already includes **ACE Music Flash · Voice & Style Reference**, skip this step.
+The node uses ComfyUI’s existing PyTorch installation. No extra packages are required.
 
 ## Models
 
-Already using the Comfy-Org INT8 checkpoint? Keep it in `models/checkpoints/` and download just the three reference files. Click a filename to download it.
+Click a filename to download it.
+
+If you already have the INT8 checkpoint, download only the **three reference files**.
 
 | File | Purpose |
 | --- | --- |
@@ -29,7 +36,7 @@ Already using the Comfy-Org INT8 checkpoint? Keep it in `models/checkpoints/` an
 | [flash-audiotok-lm-lora.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-lora.safetensors) | Audio tokenizer adapter |
 | [flash-audiotok-lm-projector.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-projector.safetensors) | Audio tokenizer projector |
 
-Create the folders below if needed, then restart ComfyUI. The node loads the three reference files automatically.
+Create any missing folders and place the files as shown below.
 
 ```text
 ComfyUI/models/
@@ -44,27 +51,58 @@ ComfyUI/models/
             └── flash-audiotok-lm-projector.safetensors
 ```
 
+Restart ComfyUI. The node loads the reference files automatically.
+
 ## Generate your first song
 
-1. Open **ComfyUI-ACE-Music-Reference → voice-style** in the template browser. You can also drag `example_workflows/voice-style.json` from the installed folder onto the canvas. Select the ACE Music checkpoint in the top-left node.
-2. Replace `vocals.wav` and `style.wav` with your own audio. These filenames are placeholders. Disconnect the unused Load Audio node if you only want one reference.
-3. Match the time ranges to your files. The example takes **1–9 seconds** from the vocal and **6–24 seconds** from the backing track. Select **3–20 seconds** from each file, or set both times to `-1` for automatic selection.
-4. Enter the words from the vocal excerpt in `voice_lyrics`. Enter the **new** lyrics in `lyrics` and describe the song in `caption`.
-5. Click **Run**. The example saves a FLAC file in `ComfyUI/output/audio/`.
+### 1. Open the workflow
 
-## Choose your references
+Go to **Templates → ComfyUI-ACE-Music-Reference → voice-style**.\
+You can also drag `example_workflows/voice-style.json` onto the canvas.
 
-| Goal | Connect | Lyrics |
-| --- | --- | --- |
-| Singing voice | Isolated vocals → `voice_audio` | Fill in both `voice_lyrics` and `lyrics`. |
-| Musical style | Instrumental or full mix → `style_audio` | Leave `voice_lyrics` blank. For an instrumental, leave `lyrics` blank too. |
-| Voice and style | Connect both inputs | Use the words from the vocal stem for `voice_lyrics`. |
+Select the ACE Music checkpoint in **Load Checkpoint**.
 
-For voice and style together, connect both audio inputs and start with `style_mode = turn`. The `both` setting combines two ways of sending the style track to the model. It does not enable the vocal input.
+### 2. Choose your audio
 
-Prepare the vocal stem and its transcript before loading the audio. If the voice drops out or the backing track is too quiet, try a different passage or seed.
+Replace the example filenames with your own audio. No recordings are included.
 
-For the [full node guide](web/docs/AceMusicReference.md) in ComfyUI, select the reference node and click **Node Info**.
+| Load Audio | Input | Source | Example range |
+| --- | --- | --- | --- |
+| `vocals.wav` | `voice_audio` | Isolated singing | 1–9 s |
+| `style.wav` | `style_audio` | Backing track or full mix | 6–24 s |
+
+Disconnect any unused input. If you use both, start with `style_mode = turn`.
+
+> The `both` setting sends the same style clip to the model in two ways.\
+> To use voice and style together, connect both audio inputs.
+
+Pick **3–20 seconds** from each file.\
+Set both start and end to `-1` for automatic selection.
+
+### 3. Fill in the text fields
+
+The reference node has three text boxes, in this order.
+
+| Field | What to enter |
+| --- | --- |
+| `caption` | Genre, instruments and mood of the new song |
+| `lyrics` | New words for the singer |
+| `voice_lyrics` | Exact words sung in the selected vocal passage |
+
+**Voice reference** — Prepare the vocal stem and transcript first. Fill in both lyric fields.
+
+**Style only** — Leave `voice_lyrics` blank. For an instrumental, leave `lyrics` blank too.
+
+### 4. Run and save
+
+Set `duration` to the maximum length in seconds and click **Run**.\
+The workflow saves a FLAC file in `ComfyUI/output/audio/`.
+
+If the voice or backing track is hard to hear, try another passage or seed.
+
+## Node guide
+
+Select the reference node and click **Node Info** to open the [settings guide](web/docs/AceMusicReference.md).
 
 <details>
 <summary>Show the Info panel</summary>
@@ -75,9 +113,12 @@ For the [full node guide](web/docs/AceMusicReference.md) in ComfyUI, select the 
 
 ## Compatibility and credits
 
-This node uses ComfyUI’s internal ACE Music APIs. The example ran on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
+This node uses ComfyUI’s internal ACE Music APIs.\
+Verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
 
 - [ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
+
 - The shared layers in [tokenizer.py](ace_music_reference/tokenizer.py) follow [ComfyUI’s FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)), adapted to return all audio frames.
 
-Model terms are separate. Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.
+Model terms are separate.\
+Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.
