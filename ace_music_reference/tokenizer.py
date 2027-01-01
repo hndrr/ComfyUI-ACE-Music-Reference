@@ -1,4 +1,4 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash v0.4.4 (Apache-2.0, see LICENSE):
+# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see LICENSE):
 # acemusic/backend/pytorch/audio_tokenizer.py, acemusic/lm/audio_prompt.py and
 # acemusic/backend/song_encoder.py. Run the projector, prompt and level adjustment
 # on ComfyUI's CLIP with temporary bypass adapters for the tokenizer LoRA.

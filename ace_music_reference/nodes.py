@@ -1,4 +1,4 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash v0.4.4 (Apache-2.0, see LICENSE):
+# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see LICENSE):
 # acemusic/lm/contract.py (add_style) and acemusic/reference.py (voice_lyrics).
 # Insert style tokens and combine lyrics in ComfyUI's Flash prompt, using manual transcripts.
 """ACE Music v1 Flash voice and style references with native ComfyUI weights."""

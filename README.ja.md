@@ -128,7 +128,7 @@ ComfyUI を再起動します。参照用のファイルは自動で読み込ま
 ComfyUI の ACE Music 内部 API を使います。\
 動作確認環境は ComfyUI v0.50.0、PyTorch 2.10.0、NVIDIA L4 です。
 
-- [ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4)（[Apache-2.0](LICENSE)）をもとに、エンコーダー、区間選択、音声トークナイザー、参照用プロンプトの処理を移植しました。
+- [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)（[Apache-2.0](LICENSE)）をもとに、エンコーダー、区間選択、音声トークナイザー、参照用プロンプトの処理を移植しました。
 
 - [tokenizer.py](ace_music_reference/tokenizer.py) の共有層の処理は、[ComfyUI の FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)（[GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)）をもとに、音声の全フレームを出力するように変更しています。
 

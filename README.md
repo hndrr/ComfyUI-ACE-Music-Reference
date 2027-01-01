@@ -124,7 +124,7 @@ Select the reference node and click **Node Info** to open the [settings guide](w
 This node uses ComfyUI’s internal ACE Music APIs.\
 Verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
 
-- [ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
+- [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
 
 - The shared layers in [tokenizer.py](ace_music_reference/tokenizer.py) follow [ComfyUI’s FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)), adapted to return all audio frames.
 
