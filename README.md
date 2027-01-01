@@ -2,7 +2,7 @@
 
 **English** · [日本語](README.ja.md)
 
-Generate a song in ComfyUI with **ACE Music v1 Flash**.
+Generate a song in ComfyUI with **[ACE Music](https://acemusic.ai) v1 Flash**.
 
 Use a vocal stem for the voice and a backing track for the style.\
 You can use either input on its own or select a different passage from each.
@@ -90,6 +90,8 @@ The reference node has three text boxes, in this order.
 | `voice_lyrics` | Exact words sung in the selected vocal passage |
 
 **Voice reference** — Prepare the vocal stem and transcript first. Fill in both lyric fields.
+
+The [Acceptable Use Policy (Exhibit A, item 2)](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE#L236) prohibits imitating a real, identifiable singer’s or artist’s voice, name or likeness without their prior consent. For minors, consent must come from a parent or guardian. For deceased artists, it must come from the rights holder.
 
 **Style only** — Leave `voice_lyrics` blank. For an instrumental, leave `lyrics` blank too.
 

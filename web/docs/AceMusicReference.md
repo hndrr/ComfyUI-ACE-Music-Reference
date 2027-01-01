@@ -1,4 +1,4 @@
-Generate a song from a voice, a musical style, or both.
+Generate a song with [ACE Music](https://acemusic.ai) using a voice, a musical style, or both.
 
 ## Connect the inputs
 
@@ -25,6 +25,8 @@ Fill these in from top to bottom.
    Enter the exact words in the vocal clip.
 
 For a voice reference, fill in both lyric fields.
+
+The [Acceptable Use Policy (Exhibit A, item 2)](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE#L236) prohibits imitating a real, identifiable singer’s or artist’s voice, name or likeness without their prior consent. For minors, consent must come from a parent or guardian. For deceased artists, it must come from the rights holder.
 
 For a style-only instrumental, leave both blank.
 
