@@ -1,9 +1,11 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see LICENSE):
+# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
 # acemusic/backend/pytorch/audio_tokenizer.py, acemusic/lm/audio_prompt.py and
 # acemusic/backend/song_encoder.py. Run the projector, prompt and level adjustment
 # on ComfyUI's CLIP with temporary bypass adapters for the tokenizer LoRA.
-# The shared-layer loop adapts FlashLM.step in Comfy-Org/ComfyUI v0.50.0
-# (comfy/text_encoders/ace_music_flash.py, GPL-3.0) to return all audio rows.
+#
+# The shared-layer loop comes from FlashLM.step in Comfy-Org/ComfyUI v0.50.0
+# (comfy/text_encoders/ace_music_flash.py, GPL-3.0, see ../LICENSE).
+# Modified on 2027-01-01 to return all audio rows in one pass.
 """Turn a short vocal or style recording into ACE Flash music tokens on ComfyUI's CLIP."""
 from pathlib import Path
 

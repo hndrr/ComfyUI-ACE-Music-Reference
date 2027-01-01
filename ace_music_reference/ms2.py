@@ -1,6 +1,6 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash, acemusic/backend/pytorch/latent_encoder.py.
-# Apache-2.0 (see LICENSE). Changes: reuse ComfyUI's folded decoder and torch.istft;
-# remove the standalone decoder loader and imports.
+# Apache-2.0 (see ../LICENSES/Apache-2.0.txt).
+# This port uses ComfyUI's folded decoder and torch.istft and omits the standalone decoder loader.
 """MS2 latent encoder: 48 kHz stereo audio to Flash audio latents, [frames, 128] at 25 Hz.
 
 Two parts run in one forward pass. The trunk reads mid, side and their cross-spectrum. The bass

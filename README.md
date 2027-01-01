@@ -119,14 +119,17 @@ Select the reference node and click **Node Info** to open the [settings guide](w
 
 </details>
 
-## Compatibility and credits
+## Compatibility
 
 This node uses ComfyUI’s internal ACE Music APIs.\
 Verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
 
-- [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
+## License and credits
 
-- The shared layers in [tokenizer.py](ace_music_reference/tokenizer.py) follow [ComfyUI’s FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)), adapted to return all audio frames.
+This project as a whole is distributed under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`).
+
+- The [latent encoder](ace_music_reference/ms2.py), [passage selection](ace_music_reference/passage.py), [audio tokenizer](ace_music_reference/tokenizer.py) and [reference prompts](ace_music_reference/nodes.py) include code adapted from [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash). The original code remains licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
+- The shared-layer loop in the tokenizer is adapted from [`FlashLM.step` in ComfyUI v0.50.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)). We modified the loop to return all audio frames in one pass.
 
 Model terms are separate.\
 Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.
