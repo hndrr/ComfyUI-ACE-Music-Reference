@@ -14,7 +14,8 @@ class AceMusicReference:
     FUNCTION = "generate"
     RETURN_TYPES = ("LATENT", "STRING")
     RETURN_NAMES = ("song", "reference_ranges")
-    DESCRIPTION = "Use a vocal stem, a full mix for style, or both. Send song to VAE Decode Audio and reference_ranges to Preview as Text."
+    DESCRIPTION = ("Use ACE Music (https://acemusic.ai) with a vocal stem, a full mix for style, or both. "
+                   "Send song to VAE Decode Audio and reference_ranges to Preview as Text.")
 
     @classmethod
     def INPUT_TYPES(cls):
