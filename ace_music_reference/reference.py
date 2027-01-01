@@ -1,17 +1,24 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see LICENSE):
+# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
 # acemusic/lm/contract.py (add_style) and acemusic/reference.py (voice_lyrics).
 # Add the reference to ComfyUI's Flash chat and music prefix on a private CLIP.
 """Bridge the missing reference inputs of ComfyUI's Flash encoder."""
 import copy
 import inspect
-import math
 import re
 
 from .passage import FRAME_RATE
 
-MAX_FRAMES = 600 * FRAME_RATE
+MAX_SONG_FRAMES = 600 * FRAME_RATE
 PREFIX = "ace_music_reference"
 INCOMPATIBLE = "Incompatible ACE Music Flash API. Check the ComfyUI version (tested with v0.50.0)."
+
+
+def private_view(model):
+    """Shadow methods on a separate instance without copying the weights."""
+    view = copy.copy(model)
+    if view is model:
+        raise RuntimeError(f"{INCOMPATIBLE} Expected a separate model view.")
+    return view
 
 
 def check_clip(clip):
@@ -29,15 +36,11 @@ def check_clip(clip):
     try:
         if not callable(clip.tokenizer.tokenize_with_weights) or not callable(encoder.generate):
             raise RuntimeError(INCOMPATIBLE)
-        for method, names in (
-            (encoder._plan, ("tokens",)),
-            (encoder._run_stage, ("tokens", "prefix", "stage", "limit", "seed", "sampling")),
-            (encoder.lm.generate_stage, ("prefix", "limit", "stage", "seed", "device", "dtype",
-                                         "tokenizer", "sampling", "loop_depth")),
-            (encoder.encode_token_weights, ("tokens",)),
-        ):
-            if tuple(inspect.signature(method).parameters) != names:
-                raise RuntimeError(f"{INCOMPATIBLE} Unexpected signature of {method.__name__}.")
+        # Bind the actual positional calls. Parameter names and extra optional
+        # arguments may change without breaking this integration.
+        for method, count in ((encoder._plan, 1), (encoder._run_stage, 6),
+                              (encoder.lm.generate_stage, 9), (encoder.encode_token_weights, 1)):
+            inspect.signature(method).bind(*([None] * count))
     except (AttributeError, TypeError, ValueError) as exc:
         raise RuntimeError(INCOMPATIBLE) from exc
     return MUSIC_START
@@ -85,12 +88,13 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     result = clip.clone()
     if result is clip:
         raise RuntimeError(f"{INCOMPATIBLE} Expected a separate CLIP clone.")
-    result.tokenizer = copy.copy(clip.tokenizer)
-    encoder = result.cond_stage_model = copy.copy(clip.cond_stage_model)
+    result.tokenizer = private_view(clip.tokenizer)
+    original = clip.cond_stage_model
+    encoder = result.cond_stage_model = private_view(original)
     setattr(encoder, PREFIX, True)
     prefix, codes = refs.get("voice") or refs["style"]
     for latent, ids in refs.values():
-        if ids.ndim != 1 or latent.shape != (len(ids), 128) or not 0 < len(ids) < MAX_FRAMES:
+        if ids.ndim != 1 or latent.shape != (len(ids), 128) or len(ids) == 0:
             raise ValueError("ACE reference latent and music token lengths must match")
     n = len(codes)
     tokenize = clip.tokenizer.tokenize_with_weights
@@ -98,11 +102,6 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
 
     def with_reference(text, return_word_ids=False, lyrics="", duration=30.0, **kwargs):
         words = prompt_lyrics(text, lyrics, voice_lyrics, ranges)
-        # Flash floors seconds * 25. Some frame-aligned caps (e.g. 14898 / 25)
-        # round down by one frame on the way back to an integer.
-        cap = (MAX_FRAMES - n) / FRAME_RATE
-        if duration >= cap:
-            duration = math.nextafter(cap, math.inf) if cap * FRAME_RATE < MAX_FRAMES - n else cap
         tokens = tokenize(text, return_word_ids, lyrics=words, duration=duration, **kwargs)
         required = {"chat", "lyrics", "duration", "tokenizer", "sampling", "loop_depth"}
         if not isinstance(tokens, dict) or not required <= tokens.keys() or not isinstance(tokens["chat"], str):
@@ -126,14 +125,21 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
         def with_voice(tokens, prefix, stage, limit, seed, sampling=None):
             if stage != "music":
                 return run_stage(tokens, prefix, stage, limit, seed, sampling)
-            # _run_stage only accepts text. Append raw music IDs and keep the
-            # original voice path's bfloat16 precision, including on CPU.
-            tokenizer = tokens["tokenizer"].lm
-            ids = tokenizer.encode(prefix, add_special_tokens=False).ids + voice_ids
-            tokens["ace_voice_used"] = True
-            return encoder.lm.generate_stage(ids, limit, stage, seed % (2 ** 64), encoder.execution_device,
-                                             torch.bfloat16, tokenizer, sampling or tokens["sampling"].get(stage),
-                                             tokens["loop_depth"])
+
+            def continue_voice(ids, limit, stage, seed, device, dtype, *options, **kwargs):
+                tokens["ace_voice_used"] = True
+                # Continue the raw voice IDs with the original node's precision.
+                return encoder.lm.generate_stage(ids + voice_ids, limit, stage, seed, device,
+                                                 torch.bfloat16, *options, **kwargs)
+
+            # Let the installed _run_stage encode the text and choose seed and
+            # sampling options. Scope the LM override to this request only.
+            music = private_view(original)
+            music.execution_device = encoder.execution_device
+            lm = private_view(encoder.lm)
+            lm.generate_stage = continue_voice
+            object.__setattr__(music, "lm", lm)  # Do not edit the shared nn.Module registry.
+            return music._run_stage(tokens, prefix, stage, limit, seed, sampling)
 
         encoder._plan = with_duration
         encoder._run_stage = with_voice
@@ -149,8 +155,8 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
         if "voice" in refs and not request.get("ace_voice_used"):
             raise RuntimeError(f"{INCOMPATIBLE} Flash skipped the voice prefix.")
         song = extra.get("audio_codes")
-        if song is None or song.ndim != 2 or song.shape[0] != 1 or not 0 < song.shape[1] <= MAX_FRAMES - n:
-            raise RuntimeError(f"{INCOMPATIBLE} Invalid audio_codes or total duration over 600 seconds.")
+        if song is None or song.ndim != 2 or song.shape[0] != 1 or not 0 < song.shape[1] <= MAX_SONG_FRAMES:
+            raise RuntimeError(f"{INCOMPATIBLE} Invalid audio_codes or song duration over 600 seconds.")
         # Generate Music computes seconds from these codes. Keep the matching
         # reference in the same conditioning so two cached branches cannot mix.
         return cond, pooled, {**extra, "audio_codes": torch.cat((codes[None], song), dim=1), PREFIX: prefix}

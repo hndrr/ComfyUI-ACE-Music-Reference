@@ -1,11 +1,45 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
-# acemusic/lm/contract.py (add_style) and acemusic/reference.py (voice_lyrics).
-# Insert style tokens and combine lyrics in ComfyUI's Flash prompt, using manual transcripts.
 """ACE Music v1 Flash voice and style references with native ComfyUI weights."""
 import logging
 
 from .passage import SAMPLES_PER_FRAME, select
-from .reference import INCOMPATIBLE, MAX_FRAMES, PREFIX, attach, check_clip, has_words
+from .reference import INCOMPATIBLE, MAX_SONG_FRAMES, PREFIX, attach, check_clip, has_words, prompt_lyrics
+
+
+def _prepare_reference(clip, vae, voice_lyrics, voice_start, voice_end, style_start, style_end, style_mode,
+                       voice_audio, style_audio, *, song=None):
+    if voice_audio is None and style_audio is None:
+        raise ValueError("Connect voice_audio, style_audio, or both")
+    voice_lyrics = voice_lyrics.strip()
+    clips = {}
+    ranges = []
+    for kind, audio, start, end, words in (
+        ("voice", voice_audio, voice_start, voice_end, voice_lyrics),
+        ("style", style_audio, style_start, style_end, ""),
+    ):
+        if audio is not None:
+            wave, first, last = select(audio, kind, start, end)
+            clips[kind] = (wave, words)
+            ranges.append(f"{kind}: {first:.2f}–{last:.2f} s")
+    reference_ranges = "\n".join(ranges)
+    logging.info("ACE Music reference ranges:\n%s", reference_ranges)
+
+    words = voice_lyrics if voice_audio is not None else None
+    if song is not None:
+        # Saved workflows have the whole prompt available before loading weights.
+        prompt_lyrics(*song, words, reference_ranges)
+    elif words is not None and not has_words(words):
+        raise ValueError(f"Provide voice_lyrics for the selected voice range.\n{reference_ranges}")
+    if style_mode not in ("slot", "turn", "both"):
+        raise ValueError("Choose slot, turn or both for style_mode")
+    music_start = check_clip(clip)
+    from .tokenizer import encode_references
+
+    refs = encode_references(clip, vae, clips)
+    if refs.keys() != clips.keys():
+        raise RuntimeError(f"{INCOMPATIBLE} Missing encoded reference.")
+    for kind, (_, codes) in refs.items():
+        logging.info("ACE Music %s reference: %d frames, %d distinct codes", kind, len(codes), codes.unique().numel())
+    return attach(clip, refs, words, style_mode, reference_ranges, music_start), reference_ranges
 
 
 class AceMusicReferenceClip:
@@ -13,8 +47,14 @@ class AceMusicReferenceClip:
     FUNCTION = "prepare"
     RETURN_TYPES = ("CLIP", "STRING")
     RETURN_NAMES = ("clip", "reference_ranges")
-    DESCRIPTION = ("Connect the reference CLIP to ACE Music Flash Generate Music or Generate ABC. "
-                   "The original checkpoint CLIP remains available for other songs.")
+    DESCRIPTION = (
+        "Connect this ACE Music (https://acemusic.ai) CLIP to Generate Music or Generate ABC. "
+        "The original CLIP remains available for other songs. "
+        "ACE Music v1 Flash prohibits imitating an identifiable singer’s or artist’s voice, name or likeness "
+        "without prior consent from the artist, a parent or guardian for minors, or the rights holder for "
+        "deceased artists. Do not present generated content as a real person’s work or performance if they "
+        "did not make it."
+    )
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -38,43 +78,15 @@ class AceMusicReferenceClip:
 
     def prepare(self, clip, vae, voice_lyrics, voice_start, voice_end, style_start, style_end, style_mode,
                 voice_audio=None, style_audio=None):
-        if voice_audio is None and style_audio is None:
-            raise ValueError("Connect voice_audio, style_audio, or both")
-        voice_lyrics = voice_lyrics.strip()
-        clips = {}
-        ranges = []
-        for kind, audio, start, end, words in (
-            ("voice", voice_audio, voice_start, voice_end, voice_lyrics),
-            ("style", style_audio, style_start, style_end, ""),
-        ):
-            if audio is not None:
-                wave, first, last = select(audio, kind, start, end)
-                clips[kind] = (wave, words)
-                ranges.append(f"{kind}: {first:.2f}–{last:.2f} s")
-        reference_ranges = "\n".join(ranges)
-        logging.info("ACE Music reference ranges:\n%s", reference_ranges)
-
-        if voice_audio is not None and not has_words(voice_lyrics):
-            raise ValueError(f"Provide voice_lyrics for the selected voice range.\n{reference_ranges}")
-        if style_mode not in ("slot", "turn", "both"):
-            raise ValueError("Choose slot, turn or both for style_mode")
-        music_start = check_clip(clip)
-        from .tokenizer import encode_references
-
-        refs = encode_references(clip, vae, clips)
-        if refs.keys() != clips.keys():
-            raise RuntimeError(f"{INCOMPATIBLE} Missing encoded reference.")
-        for kind, (_, codes) in refs.items():
-            logging.info("ACE Music %s reference: %d frames, %d distinct codes", kind, len(codes), codes.unique().numel())
-        words = voice_lyrics if voice_audio is not None else None
-        return attach(clip, refs, words, style_mode, reference_ranges, music_start), reference_ranges
+        return _prepare_reference(clip, vae, voice_lyrics, voice_start, voice_end, style_start, style_end,
+                                  style_mode, voice_audio, style_audio)
 
 
 class AceMusicReferenceLatent:
     CATEGORY = "model/latent/ace"
     FUNCTION = "prepare"
     RETURN_TYPES = ("LATENT",)
-    DESCRIPTION = ("Connect conditioning from Generate Music. The reference is protected by a noise mask. "
+    DESCRIPTION = ("Connect conditioning from ACE Music (https://acemusic.ai) Generate Music. The reference is protected by a noise mask. "
                    "Connect this latent to KSampler.")
 
     @classmethod
@@ -90,7 +102,7 @@ class AceMusicReferenceLatent:
         prefix, codes = extra[PREFIX], extra.get("audio_codes")
         n = len(prefix)
         if (codes is None or codes.ndim != 2 or codes.shape[0] != 1 or prefix.shape != (n, 128)
-                or not 0 < n < codes.shape[1] <= MAX_FRAMES):
+                or n <= 0 or not 0 < codes.shape[1] - n <= MAX_SONG_FRAMES):
             raise ValueError(f"{INCOMPATIBLE} Invalid reference or audio_codes length.")
         frames = codes.shape[1]
         latent = torch.zeros(1, 128, frames)
@@ -106,7 +118,7 @@ class AceMusicReferenceTrim:
     FUNCTION = "trim"
     RETURN_TYPES = ("LATENT",)
     RETURN_NAMES = ("song",)
-    DESCRIPTION = "Remove the reference and separator after KSampler. Connect song to VAE Decode Audio."
+    DESCRIPTION = "Remove the ACE Music (https://acemusic.ai) reference and separator after KSampler. Connect song to VAE Decode Audio."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -118,7 +130,7 @@ class AceMusicReferenceTrim:
         n, frames = samples[PREFIX]
         x = samples["samples"]
         mask = samples.get("noise_mask")
-        if (x.shape != (1, 128, frames) or not 0 < n < frames <= MAX_FRAMES
+        if (x.shape != (1, 128, frames) or n <= 0 or not 0 < frames - n <= MAX_SONG_FRAMES
                 or mask is None or mask.shape != (1, 1, frames)
                 or mask[..., :n].any() or not (mask[..., n:] == 1).all()):
             raise ValueError("The sampled latent or mask no longer matches the ACE Music reference length")
@@ -152,8 +164,9 @@ class AceMusicReference:
             raise ValueError("Connect voice_audio, style_audio, or both")
         if not caption.strip():
             raise ValueError("Describe the new song in caption")
-        reference, ranges = AceMusicReferenceClip().prepare(
-            clip, vae, voice_lyrics, voice_start, voice_end, style_start, style_end, style_mode, voice_audio, style_audio)
+        reference, ranges = _prepare_reference(
+            clip, vae, voice_lyrics, voice_start, voice_end, style_start, style_end, style_mode, voice_audio, style_audio,
+            song=(caption, lyrics))
 
         from comfy_extras.nodes_ace import TextEncodeAceMusicFlash
         from nodes import KSampler

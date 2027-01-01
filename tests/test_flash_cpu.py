@@ -163,41 +163,139 @@ class FlashCPU(unittest.TestCase):
         self.assertEqual(cond[0][1]["audio_codes"].shape[1], round(seconds * 25))
         self.assertEqual(seconds, 4.12)
 
-    def test_total_limit_and_early_stop(self):
-        for voice, length in ((True, 102), (False, 106)):
-            ref, _ = pack.AceMusicReferenceClip().prepare(
-                self.clip, self.vae, **{**self.settings(voice=voice), "voice_end": 3.04}
-            )
-            for early in (False, True):
-
-                def stop(prefix, limit, stage, *args, length=length, early=early):
-                    self.assertEqual(stage, "music")
-                    self.assertEqual(limit + length, 15000)
-                    return [3] * (3 if early else limit)
-
-                with self.subTest(voice=voice, early=early), patch.object(self.lm, "generate_stage", stop):
-                    cond, seconds = Music.execute(
-                        ref,
-                        "caption",
-                        "new lyrics",
-                        600,
-                        7,
-                        plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"},
-                    )
-                    frames = length + 3 if early else 15000
-                    self.assertEqual(seconds, frames / 25)
-                    self.assertEqual(cond[0][1]["audio_codes"].shape, (1, frames))
+    def test_song_limit_and_early_stop(self):
+        # Model the longest input without generating 15,000 tokens in a unit test.
+        for voice in (True, False):
+            settings = self.settings(voice=voice, style=not voice)
+            kind = "voice" if voice else "style"
+            settings[kind + "_audio"] = {"waveform": self.voice["waveform"].repeat(1, 1, 4), "sample_rate": 48000}
+            settings[kind + "_end"] = 20
+            ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **settings)
+            for duration, early in ((570, False), (579, False), (600, False), (600, True)):
+                with self.subTest(voice=voice, duration=duration, early=early):
+                    frames = 3 if early else duration * 25
+                    with patch.object(self.lm, "generate_stage", return_value=[3] * frames) as generate:
+                        cond, seconds = Music.execute(
+                            ref,
+                            "caption",
+                            "new lyrics",
+                            duration,
+                            7,
+                            plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"},
+                        )
+                    ids, limit, stage = generate.call_args.args[:3]
+                    self.assertEqual((limit, stage), (duration * 25, "music"))
+                    planned = min(duration + 526 / 25, 600) if voice else duration
+                    self.assertIn(f"duration: {planned:g}\n".encode(), bytes(i for i in ids if i < 256))
+                    self.assertEqual(seconds, (526 + frames) / 25)
+                    self.assertEqual(cond[0][1]["audio_codes"].shape, (1, 526 + frames))
                     (latent,) = pack.AceMusicReferenceLatent().prepare(cond)
-                    self.assertEqual(latent["samples"].shape, (1, 128, frames))
+                    self.assertEqual(latent["samples"].shape, (1, 128, 526 + frames))
                     mask = latent["noise_mask"]
-                    self.assertFalse(mask[..., :length].any())
-                    self.assertTrue(mask[..., length:].all())
+                    self.assertFalse(mask[..., :526].any())
+                    self.assertTrue(mask[..., 526:].all())
                     self.assertTrue(
-                        torch.equal(latent["samples"][0, :, :length].T, cond[0][1]["ace_music_reference"])
+                        torch.equal(latent["samples"][0, :, :526].T, cond[0][1]["ace_music_reference"])
                     )
                     (song,) = pack.AceMusicReferenceTrim().trim(latent)
-                    self.assertEqual(song["samples"].shape[-1], frames - length)
+                    self.assertEqual(song["samples"].shape[-1], frames)
                     self.assertNotIn("noise_mask", song)
+
+    def test_official_position_table(self):
+        table = self.lm.initial_state.num_embeddings
+        self.assertEqual(table, 24576)
+        with self.assertRaisesRegex(ValueError, "position table"):
+            pack.ace_music_reference.tokenizer._audio_rows(self.lm, torch.zeros(1, table + 1, fixture.W), 2)
+
+        # Let the official LM enforce its actual limit, including the appended voice IDs.
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+        options = dict(plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"})
+        with patch.object(self.lm, "generate_stage", return_value=[1]) as stage:
+            Music.execute(ref, "caption", "words", 600, 7, abc="z", **options)
+        space = table - len(stage.call_args.args[0])
+        # Skip quadratic attention for this near-full prefix. The real generate_stage
+        # should run just once for the one remaining position, then reject a full table.
+        with patch.object(self.lm, "step", return_value=torch.ones(1, 1, fixture.W)) as step:
+            cond, _ = Music.execute(ref, "caption", "words", 600, 7, abc="z" * space, **options)
+            self.assertEqual(step.call_count, 1)
+            self.assertEqual(cond[0][1]["audio_codes"].shape[1], 101)
+            with self.assertRaisesRegex(ValueError, "position table"):
+                Music.execute(ref, "caption", "words", 600, 7, abc="z" * (space + 1), **options)
+            self.assertEqual(step.call_count, 1)
+
+    def test_prefill_requires_written_rows_and_preserves_lm(self):
+        lm = self.lm
+        original = lm.embed_tokens
+        before = dict(lm._modules)
+
+        def detached(view, ids, layers, caches, rotary, buffers):
+            x = view.embed_tokens(ids, out_dtype=buffers[0].dtype).clone()
+            return view.norm(x[:, -1:] + 1)
+
+        def last_only(view, ids, layers, caches, rotary, buffers):
+            x = view.embed_tokens(ids, out_dtype=buffers[0].dtype)
+            return view.norm(x[:, -1:].add_(1))
+
+        def wrong_result(view, ids, layers, caches, rotary, buffers):
+            x = view.embed_tokens(ids, out_dtype=buffers[0].dtype)
+            x.add_(1)
+            return view.norm(x[:, -1:]) + 1
+
+        for incompatible in (detached, last_only, wrong_result):
+            with (
+                self.subTest(step=incompatible.__name__),
+                patch.object(type(lm), "step", incompatible),
+                self.assertRaisesRegex(RuntimeError, "FlashLM.step"),
+            ):
+                pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+        self.assertIs(lm.embed_tokens, original)
+        self.assertEqual(lm._modules, before)
+        self.assertNotIn("embed_tokens", vars(lm))
+        self.assertNotIn("step", vars(lm))
+        pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+        self.assertIs(lm.embed_tokens, original)
+
+    def test_hybrid_reference_tokens(self):
+        # Keep the checkpoint's linear/full attention mix during prefill.
+        # Single-token CPU decoding uses the all-attention fixture in the other tests.
+        config = fixture.config
+
+        def hybrid(width, layers):
+            cfg = config(width, layers)
+            if layers == 24:
+                cfg.layer_types = fixture.Qwen35Config().layer_types
+                cfg.linear_num_key_heads = cfg.linear_num_value_heads = 1
+                cfg.linear_key_head_dim = cfg.linear_value_head_dim = width
+            return cfg
+
+        with patch.object(fixture, "config", hybrid):
+            clip = fixture.clip_model()
+        clips = {}
+        for kind, audio in (("voice", self.voice), ("style", self.style)):
+            source = dict(audio, waveform=audio["waveform"].repeat(1, 1, 4))
+            wave, _, _ = pack.ace_music_reference.passage.select(source, kind, 0, 20)
+            clips[kind] = wave, "test voice" if kind == "voice" else ""
+        with fixture.data(clip) as vae:
+            old = baseline.ace_music_reference.tokenizer.encode_references(clip, vae, clips)
+            new = pack.ace_music_reference.tokenizer.encode_references(clip, vae, clips)
+        for kind in clips:
+            self.assertEqual(len(new[kind][1]), 526)
+            self.assertTrue(torch.equal(old[kind][1], new[kind][1]))
+
+    def test_signature_compatibility(self):
+        check = pack.ace_music_reference.reference.check_clip
+
+        def compatible(a, b, c, d, e, f, renamed, g=None, h=None, optional=None):
+            return [1]
+
+        with patch.object(self.lm, "generate_stage", compatible):
+            check(self.clip)
+        for incompatible in (lambda a, b: None, lambda a, b, c, d, e, f, g, h, i, j: None):
+            with (
+                patch.object(self.lm, "generate_stage", incompatible),
+                self.assertRaisesRegex(RuntimeError, "Incompatible"),
+            ):
+                check(self.clip)
 
     def test_failures_and_reuse(self):
         base = self.clip
@@ -215,7 +313,7 @@ class FlashCPU(unittest.TestCase):
                 Music.execute(
                     ref, "caption", "new", 0.12, 8, plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"}
                 )
-        with patch.object(base.cond_stage_model, "_plan", lambda incompatible: None):
+        with patch.object(base.cond_stage_model, "_plan", lambda a, b: None):
             with self.assertRaisesRegex(RuntimeError, "Incompatible"):
                 pack.AceMusicReferenceClip().prepare(base, self.vae, **self.settings())
         fresh, _ = Music.execute(base, "ordinary", "", 0.12, 8)

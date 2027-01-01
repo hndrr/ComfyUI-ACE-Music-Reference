@@ -80,13 +80,22 @@ ComfyUI を再起動します。参照用のファイルは自動で読み込ま
 
 plan、ABC、生成パラメーター、loop depth は公式ノードで設定します。従来の設定に合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。楽譜を別に作る場合は、**ACE Music Flash Generate ABC**（`AceMusicFlashGenerateABC`）にも同じ参照付き CLIP と曲の設定を渡します。出力の `abc` は Generate Music の `abc` へ、`plan` は **Plan mode → use supplied plan** を選んで接続します。
 
+**歌声を参照するとき**は、同じ参照付き CLIP と同じ歌詞で作った ABC だけを使ってください。楽譜の先頭には参照区間も必要です。元の CLIP で作った ABC や手書きの ABC は、接続できても使わないでください。
+
 ### 3. サンプリングして保存する
 
 1. Generate Music の同じ CONDITIONING を、[**Reference Latent**](web/docs/AceMusicReferenceLatent/ja.md) と **KSampler** の **positive** と **negative** につなぎます。**CFG は 1** にし、MODEL はチェックポイントから渡します。
 2. Reference Latent の出力を **latent_image** に渡します。従来と同じ設定は Generate Music と同じ固定 seed、**15ステップ**、**ab3**、**simple**、**denoise 1** です。
 3. KSampler の出力を [**Trim Reference**](web/docs/AceMusicReferenceTrim/ja.md) に通し、チェックポイントの VAE と一緒に **VAE Decode Audio** に渡します。**実行する** を押すと、新しい曲が `ComfyUI/output/audio/` に FLAC 形式で保存されます。
 
-**長さの扱い**　Generate Music の `seconds` は参照と区切りの無音26フレームを含みます。未接続で構いません。Reference Latent は、曲が早く終わった場合も実際の `audio_codes` の長さを使います。先頭をマスクで保護し、Trim で同じフレーム数を取り除きます。両方の音源を使うときは先頭に歌声を置き、曲調はプロンプトに入れます。全体の上限は毎秒25フレームで **600秒**（15,000フレーム）です。上限に近い場合は新しい曲の長さが短くなります。
+**長さの扱い**　Generate Music の `seconds` は参照と区切りの無音26フレームを含みます。未接続で構いません。Reference Latent は、曲が早く終わった場合も実際の `audio_codes` の長さを使います。先頭をマスクで保護し、Trim で同じフレーム数を取り除きます。両方の音源を使うときは先頭に歌声を置き、曲調はプロンプトに入れます。
+
+新しい曲の上限は **600秒**（毎秒25フレームで15,000フレーム）です。歌声を含めた plan も600秒で止まります。参照と無音を含む `seconds` は最大621.04秒です。公式 LM はプロンプト（ABC や歌声の ID を含む）と生成分を合わせて24,576トークンまで扱えます。長い楽譜などで残りが少ないと曲が短くなり、空きがない場合はエラーになります。
+
+**エラーにならない接続ミス**
+
+- Trim Reference を通さずにデコードすると、曲の先頭に参照音源と無音が残ります。
+- KSampler に別の枝や元の CLIP の CONDITIONING を渡すと、別の曲のコードが途中で切れた状態で使われることがあります。
 
 ### 保存済みワークフロー
 
@@ -106,7 +115,8 @@ plan、ABC、生成パラメーター、loop depth は公式ノードで設定�
 今回の変更は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。GPU・本物の重みでの実行、デコード後の音質、VRAM 使用量は未確認です。
 
 - [Flash のトークナイザーとエンコーダー](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) には参照の入力がないため、複製した CLIP の `tokenize_with_weights`（会話形式と書き起こし）、`_plan`（歌声を含む秒数）、`_run_stage`（`MUSIC_START` を基準にした歌声 ID を bfloat16 で `FlashLM.generate_stage` へ渡す）、`encode_token_weights`（公式の秒数計算前にコードを追加）を拡張します。重みは共有し、元の CLIP のメソッドは変更しません。
-- 音声トークナイザーは FlashLM の共有層、ComfyUI のプリフェッチ、一時的なバイパス LoRA を使い、MS2 はチェックポイントのデコーダーを使います。切り取りの長さは [標準 KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が LATENT に保持します。関数の引数の変更や、参照情報の欠落、長さの不整合を検出するとエラーで停止します。Generate Music の CONDITIONING は1つだけ使い、KSampler を直接 Trim につないでください。
+- 音声トークナイザーは参照専用に LM を浅く複製し、`embed_tokens` から音声を含む埋め込みを渡します。ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、公式の `FlashLM.step` を1回呼びます。音声の各行がその場で更新され、正規化した最終行が戻り値と一致することを確認します。この前提が崩れた場合は停止します。
+- 参照の変換中だけバイパス LoRA を使い、MS2 はチェックポイントのデコーダーを使います。[標準 KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が切り取りの長さを LATENT に保持します。必要な引数を渡せない場合や、参照情報の欠落、長さの不整合を検出した場合はエラーで停止します。
 - テストはこのリポジトリで `python -m unittest discover -s tests -v` を実行します。CPU 結合テストは ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定します。`ACE_BASELINE_DIR` に変更前の別のチェックアウトを指定すると、変更前・互換ノード・新構成の3通りを比較できます。テストは一時的な重みを作り、MS2 を合成音用の簡易処理に置き換え、縮小 LM の plan と ABC は固定のテキストを使います。
 
 ## 対応環境とライセンス
@@ -116,12 +126,12 @@ ComfyUI の ACE Music 内部 API を使います。\
 
 Copyright (C) 2027 hndrr
 
-このプロジェクト全体を [GNU General Public License バージョン 3](LICENSE)（`GPL-3.0-only`）で配布します。
+このリポジトリのコードは [Apache-2.0](LICENSE) で配布します。
 
 - [エンコーダー](ace_music_reference/ms2.py)、[区間選択](ace_music_reference/passage.py)、[音声トークナイザー](ace_music_reference/tokenizer.py)、[参照用プロンプト](ace_music_reference/reference.py)には、[ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) から移植したコードが含まれます。元のコードには引き続き [Apache-2.0](LICENSES/Apache-2.0.txt) が適用されます。
 - [ACE Music のエンコーダー](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/latent_encoder.py#L8-L9)は、mcnameface の [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/tree/main/ms2_latent_encoder) の `model.py` と `decoder.py`（Apache-2.0）を移植したものです。[MS2 の NOTICE](LICENSES/MS2-Latent-Encoder/NOTICE) は重みと一部のサンプル音源に関する表示です。
 - [ACE Music の音声トークナイザー](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/audio_tokenizer.py#L5-L7)は、HoppouAI の [`flash_tokenize.py`](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/flash_tokenize.py) のプロンプト形式に従っています。このノードも同じ形式を使います。短い参照区間を一度に処理するため、重なり合う区間を合成する処理は移植していません。[LM Audio Tokenizer の NOTICE](LICENSES/LM-Audio-Tokenizer/NOTICE) には、HoppouAI が追加学習とスクリプトの作成を行ったと記載されています。
-- 音声トークナイザーの共有層の処理は、[ComfyUI v0.50.0 の `FlashLM.step`](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162)（[GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)）をもとに、1回の処理で音声の全フレームを出力するように変更しました。
+- 共有層の順序は [ACE Music の `logical_layout`](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/lm_transformers.py#L48-L61) に従います。共有層の処理は [ComfyUI v0.50.0 の `FlashLM.step` API](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162) を呼び出します。
 
 モデルの重みと `flash_tokenize.py` は同梱していません。[MS2 の重み](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/blob/main/LICENSE-ACE-Music-v1-Flash)と [LM Audio Tokenizer の配布物](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE)には、いずれも ACE Music v1 Flash Community License が付属します。`flash_tokenize.py` に個別のライセンス表記はありません。HoppouAI は LM Audio Tokenizer の用途を研究・学習・個人プロジェクトに限定しています。\
 [チェックポイント](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)、[エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)の配布条件を確認し、使用許可のある音源を使ってください。

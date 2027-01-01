@@ -1,4 +1,4 @@
-歌声や曲調を公式の ACE Music Flash ノードに渡します。片方だけでも使えます。
+歌声や曲調を公式の [ACE Music](https://acemusic.ai) Flash ノードに渡します。片方だけでも使えます。
 
 ## 接続
 
@@ -13,6 +13,10 @@
 
 歌声を使うときは、その区間で歌っている言葉だけを **voice_lyrics** に書きます。自動選択の区間を先に調べるには、空欄のまま実行してください。エラーに表示された区間の書き起こしと、新しい歌詞を入力して再実行します。
 
+[ACE Music v1 Flash の利用規定（Exhibit A 第2項）](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE#L236)では、実在する特定の歌手やアーティストの声・名前・肖像を、本人の事前の同意なくまねることを禁じています。未成年の場合は親または保護者、故人の場合は権利者の同意が必要です。
+
+また、実在の人が作っていない生成物を、その人の作品や実演として示すことも禁じています。
+
 ## 曲調と楽譜
 
 - **slot** は今のプロンプトに曲調を入れます。
@@ -20,5 +24,7 @@
 - **both** は同じ曲調を両方の方法で渡します。
 
 従来と同じ設定にするには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。楽譜を別に作る場合は **ACE Music Flash Generate ABC** に同じ CLIP と曲の設定を渡し、Generate Music の **use supplied plan** を選んで ABC と plan を接続します。
+
+**歌声を参照するとき**は、同じ参照付き CLIP と同じ歌詞で作った ABC だけを使ってください。楽譜の先頭には参照区間も必要です。元の CLIP で作った ABC や手書きの ABC は、接続できても使わないでください。
 
 Generate Music の CONDITIONING を **ACE Music Flash Reference Latent** と KSampler に渡します。

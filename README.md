@@ -80,13 +80,22 @@ Connect the new CLIP to **ACE Music Flash Generate Music** (`TextEncodeAceMusicF
 
 The official node controls the plan, ABC, sampling parameters and loop depth. To match the original workflow, enable **generate missing ABC** with vocals and disable it for style alone. To edit the score separately, use the same reference CLIP and song settings on **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`). Connect its `abc` to Generate Music and its `plan` to **Plan mode → use supplied plan**.
 
+**With a voice reference**, use only ABC generated with the same reference CLIP and the same lyrics. The score must begin with the vocal passage. Avoid handwritten ABC and scores made with the original CLIP, even if the node accepts them.
+
 ### 3. Sample and save
 
 1. Send the same Generate Music CONDITIONING to [**Reference Latent**](web/docs/AceMusicReferenceLatent.md) and both **positive** and **negative** on **KSampler**. Keep **CFG 1**. Connect MODEL from the checkpoint.
 2. Connect Reference Latent to **latent_image**. To reproduce the original settings, use the same fixed seed as Generate Music, **15 steps**, **ab3**, **simple**, **denoise 1**.
 3. Send the sampled LATENT through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint VAE. **Run** saves the new song as FLAC under `ComfyUI/output/audio/`.
 
-**Timing.** At 25 frames per second, Generate Music’s `seconds` includes the reference and 26 silent frames. Leave it unconnected. Reference Latent reads the actual `audio_codes` length, including when the song ends early. The mask protects the prefix and Trim removes exactly those frames. With both inputs, only the voice is prefixed and the style goes into the prompt. The combined length is capped at **600 seconds** (15,000 frames), so a long request may yield a shorter song.
+**Timing.** At 25 frames per second, Generate Music’s `seconds` includes the reference and 26 silent frames. Leave it unconnected. Reference Latent reads the actual `audio_codes` length, including when the song ends early. The mask protects the prefix and Trim removes exactly those frames. With both inputs, only the voice is prefixed and the style goes into the prompt.
+
+The new song is limited to **600 seconds** (15,000 frames). A plan including the vocal passage also stops at 600 seconds. With the reference and silence, `seconds` can reach 621.04. The official LM has 24,576 positions for the prompt (including ABC and voice IDs) and generated tokens together. A long score can shorten the song. A prompt that fills the table raises an error.
+
+**Two wiring mistakes can go undetected**
+
+- Decoding without Trim Reference leaves the reference and silence at the start of the song.
+- Feeding KSampler CONDITIONING from another branch or the original CLIP can generate the song from the wrong, possibly truncated music codes.
 
 ### Existing workflows
 
@@ -106,7 +115,8 @@ The official node controls the plan, ABC, sampling parameters and loop depth. To
 The new workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models. GPU execution, real weights, decoded sound quality and VRAM use remain unverified for this change.
 
 - [Flash tokenizer and encoder](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) have no reference inputs. On the cloned CLIP only, we adapt `tokenize_with_weights` (chat markers and transcript), `_plan` (voice duration), `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in bfloat16) and `encode_token_weights` (prepend codes before the official seconds calculation). The clone shares weights and leaves the original CLIP’s methods unchanged.
-- The audio tokenizer still uses FlashLM shared layers, ComfyUI prefetch and temporary bypass LoRA injections. MS2 uses the checkpoint’s folded decoder. The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the LATENT. Changed signatures, missing reference data and inconsistent lengths raise errors. Use a single Generate Music conditioning and connect KSampler directly to Trim.
+- The audio tokenizer supplies projected embeddings via `embed_tokens` on a private shallow LM copy. It prepares caches with ComfyUI’s `Qwen35.init_layer_caches`, `KVCacheModel` and `ModelState`, then calls the installed `FlashLM.step` once. It stops if an audio row was left unchanged or the normalized last row differs from the return value.
+- The bypass LoRA is active only during reference encoding. MS2 uses the checkpoint’s folded decoder. The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the LATENT. Incompatible calls, missing reference data and inconsistent lengths raise errors.
 - Run `python -m unittest discover -s tests -v` from this repository. For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies. Optionally set `ACE_BASELINE_DIR` to a separate checkout of the original node for a three-way comparison. Tests create local temporary weights, use a synthetic MS2 substitute and supply deterministic plan and ABC text to the reduced LM.
 
 ## Compatibility and credits
@@ -116,12 +126,12 @@ The original standalone implementation was verified on ComfyUI v0.50.0 with PyTo
 
 Copyright (C) 2027 hndrr
 
-This project as a whole is distributed under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`).
+The code in this repository is licensed under [Apache-2.0](LICENSE).
 
 - The [latent encoder](ace_music_reference/ms2.py), [passage selection](ace_music_reference/passage.py), [audio tokenizer](ace_music_reference/tokenizer.py) and [reference prompts](ace_music_reference/reference.py) include code adapted from [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash). The original code remains licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
 - [ACE Music’s encoder](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/latent_encoder.py#L8-L9) ports `model.py` and `decoder.py` from mcnameface’s [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/tree/main/ms2_latent_encoder) (Apache-2.0). The [MS2 NOTICE](LICENSES/MS2-Latent-Encoder/NOTICE) covers the weights and certain audio examples.
 - [ACE Music’s tokenizer](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/audio_tokenizer.py#L5-L7) follows the prompt format in [HoppouAI’s `flash_tokenize.py`](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/flash_tokenize.py). This node uses that format for each short clip without blending overlapping windows. The [LM Audio Tokenizer NOTICE](LICENSES/LM-Audio-Tokenizer/NOTICE) credits HoppouAI for the fine-tune and scripts.
-- The shared-layer loop in the tokenizer is adapted from [`FlashLM.step` in ComfyUI v0.50.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)). We modified the loop to return all audio frames in one pass.
+- Layer order follows [ACE Music’s `logical_layout`](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/lm_transformers.py#L48-L61). The tokenizer calls the [ComfyUI v0.50.0 `FlashLM.step` API](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162) to run the shared layers.
 
 This repository does not include model weights or `flash_tokenize.py`. The [MS2 weights](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/blob/main/LICENSE-ACE-Music-v1-Flash) and [LM Audio Tokenizer release](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE) both ship with the ACE Music v1 Flash Community License. The script has no separate license header. HoppouAI limits its release to research, learning and personal projects.\
 Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.

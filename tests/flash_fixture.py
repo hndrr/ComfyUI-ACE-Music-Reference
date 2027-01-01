@@ -16,7 +16,7 @@ from safetensors.torch import save_file
 import comfy.sd
 import comfy.supported_models
 from comfy.text_encoders import ace_music_flash as flash
-from comfy.text_encoders.qwen35 import Qwen35Config, Qwen35Transformer
+from comfy.text_encoders.qwen35 import Qwen35Config
 from comfy.ldm.ace import music_flash as dit
 
 torch.set_num_threads(1)
@@ -59,15 +59,26 @@ class Tokenizer(flash.AceMusicFlashTokenizer):
         self.lm = self.dit = Codec()
 
 
+class NarrowLMOps(ops):
+    """Keep Flash's position table length while reducing its hard-coded channel width."""
+
+    @staticmethod
+    def Linear(inputs, outputs, **kwargs):
+        return ops.Linear(W if inputs == 2048 else inputs, W if outputs == 2048 else outputs, **kwargs)
+
+    @staticmethod
+    def Embedding(count, width, **kwargs):
+        return ops.Embedding(count, W if width == 2048 else width, **kwargs)
+
+
 class TinyLM(flash.FlashLM):
     """Keep all shared-layer visits. Supply valid text for the random LM's plan and ABC stages."""
 
     def __init__(self):
-        Qwen35Transformer.__init__(self, config(W, 24), cpu, torch.float32, ops)
-        self.initial_state = ops.Embedding(8192, W)
-        self.projection = ops.Linear(W, W, bias=False)
-        self.scale = torch.nn.Parameter(torch.ones(W))
-        self.decay = torch.nn.Parameter(torch.ones(W))
+        with patch.object(flash, "Qwen35Config", return_value=config(W, 24)):
+            super().__init__(torch.float32, cpu, NarrowLMOps)
+        for name in ("scale", "decay"):
+            setattr(self, name, torch.nn.Parameter(torch.empty(W)))
         self.calls = []
 
     def generate_stage(self, prefix, limit, stage, seed, device, dtype, tokenizer, sampling=None, loop_depth=2):
@@ -91,12 +102,12 @@ def initialize(module):
 
 class Encoder(flash.AceMusicFlashTextEncoder):
     def __init__(self, **kwargs):
-        torch.nn.Module.__init__(self)
-        self.dtypes = {torch.float32}
-        self.execution_device = cpu
-        self.lm = TinyLM()
-        self.prompt_encoder = Qwen35Transformer(config(W, 1), cpu, torch.float32, ops)
-        self.lyrics_encoder = Qwen35Transformer(config(W, 1), cpu, torch.float32, ops)
+        with (
+            patch.object(flash, "FlashLM", return_value=TinyLM()),
+            patch.object(flash, "Qwen35Config", return_value=config(W, 1)),
+        ):
+            super().__init__(device=cpu, model_options={"custom_operations": ops})
+        self.float()
         initialize(self)
 
 

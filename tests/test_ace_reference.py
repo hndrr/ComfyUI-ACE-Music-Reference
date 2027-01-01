@@ -53,6 +53,18 @@ class ReferenceTests(unittest.TestCase):
         self.assertIn("voice: 1.16–9.24 s", str(error.exception))
         self.assertIn("voice: 1.16–9.24 s", log.output[0])
 
+    def test_saved_workflow_rejects_invalid_text_before_loading_models(self):
+        with (patch.object(self.nodes, "select", return_value=(None, 1.16, 9.24)),
+              patch.object(self.nodes, "check_clip") as check):
+            for lyrics, transcript, error in (("[Verse]", "words", "voice: 1.16"),
+                                                ("new", "", "voice: 1.16"),
+                                                ("x" * 4100, "words", "4096")):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    self.pack.AceMusicReference().generate(
+                        None, None, None, "pop", lyrics, 600, 7, transcript, -1, -1, -1, -1, "slot",
+                        voice_audio=object())
+            check.assert_not_called()
+
     def test_official_workflow(self):
         graph = json.loads((PACK / "example_workflows" / "official-voice-style.json").read_text())
         nodes = {node["id"]: node for node in graph["nodes"]}
@@ -66,8 +78,13 @@ class ReferenceTests(unittest.TestCase):
         for name in ("AceMusicReferenceClip", "AceMusicReferenceLatent", "AceMusicReferenceTrim"):
             cls = self.pack.NODE_CLASS_MAPPINGS[name]
             self.assertEqual([o["type"] for o in by_type[name]["outputs"]], list(cls.RETURN_TYPES))
+            voice = name == "AceMusicReferenceClip"
+            self.assertIn("https://acemusic.ai", cls.DESCRIPTION)
+            self.assertEqual("consent" in cls.DESCRIPTION, voice)
             for path in (name + ".md", name + "/ja.md"):
-                self.assertTrue((PACK / "web/docs" / path).is_file())
+                help_text = (PACK / "web/docs" / path).read_text()
+                self.assertIn("https://acemusic.ai", help_text)
+                self.assertEqual("LICENSE#L236" in help_text, voice)
         music = by_type["TextEncodeAceMusicFlash"]
         self.assertEqual(music["widgets_values"][4:7], ["fixed", True, "generate"])
         self.assertEqual(by_type["KSampler"]["widgets_values"],
@@ -91,7 +108,7 @@ class ReferenceTests(unittest.TestCase):
         tokens = prepared.tokenizer.tokenize_with_weights("test", lyrics="new words", duration=600)
         prepared.cond_stage_model._plan(tokens)
         self.assertEqual(plan.call_args.args[0]["duration"], 600)
-        self.assertEqual(tokens["duration"] * 25 + len(codes), 15000)
+        self.assertEqual(tokens["duration"], 600)
         self.assertEqual(tokens["lyrics"], "new words")
 
         modules = {"ace_ref_test.ace_music_reference.tokenizer": SimpleNamespace(
