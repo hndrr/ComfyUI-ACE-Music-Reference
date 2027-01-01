@@ -1,6 +1,6 @@
 {
-  "last_node_id": 7,
-  "last_link_id": 8,
+  "last_node_id": 8,
+  "last_link_id": 9,
   "nodes": [
     {
       "id": 5,
@@ -173,6 +173,14 @@
             6
           ],
           "slot_index": 0
+        },
+        {
+          "name": "reference_ranges",
+          "type": "STRING",
+          "links": [
+            9
+          ],
+          "slot_index": 1
         }
       ],
       "title": "ACE Music Flash · Voice & Style Reference",
@@ -204,7 +212,7 @@
       ],
       "size": [
         377,
-        100
+        72
       ],
       "flags": {},
       "order": 4,
@@ -244,11 +252,11 @@
       "type": "SaveAudioAdvanced",
       "pos": [
         1165,
-        291
+        176
       ],
       "size": [
         377,
-        230
+        136
       ],
       "flags": {},
       "order": 5,
@@ -284,11 +292,11 @@
       "type": "MarkdownNote",
       "pos": [
         1165,
-        596
+        613
       ],
       "size": [
         377,
-        190
+        173
       ],
       "flags": {},
       "order": 6,
@@ -302,6 +310,43 @@
       ],
       "color": "#443922",
       "bgcolor": "#39332a"
+    },
+    {
+      "id": 8,
+      "type": "PreviewAny",
+      "pos": [
+        1165,
+        430
+      ],
+      "size": [
+        377,
+        122
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "title": "Reference ranges (seconds)",
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": [],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
     }
   ],
   "links": [
@@ -368,6 +413,14 @@
       4,
       0,
       "AUDIO"
+    ],
+    [
+      9,
+      3,
+      1,
+      8,
+      0,
+      "STRING"
     ]
   ],
   "groups": [],

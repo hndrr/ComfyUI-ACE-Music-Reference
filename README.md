@@ -98,6 +98,14 @@ The reference node has three text boxes, in this order.
 Set `duration` to the maximum length in seconds and click **Run**.\
 The workflow saves a FLAC file in `ComfyUI/output/audio/`.
 
+**Reference ranges (seconds)** shows the start and end times used for each input.\
+In your own workflow, connect `reference_ranges` to **Preview as Text**.
+
+> **Need the words for an automatically selected passage?**\
+> Set `voice_start` and `voice_end` to `-1`. Fill in `caption` and `lyrics`, leave `voice_lyrics` blank and click **Run**.\
+> The node stops before generation and shows the selected times in the error message.\
+> Transcribe just the `voice` passage into `voice_lyrics` and run again.
+
 If the voice or backing track is hard to hear, try another passage or seed.
 
 ## Node guide

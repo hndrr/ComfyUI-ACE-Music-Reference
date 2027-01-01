@@ -57,3 +57,12 @@ Set both times to match the words in `voice_lyrics`.
 3. Send AUDIO to **Save Audio (Advanced)**.
 
 The saved song starts after the reference clip.
+
+## Check the reference ranges
+
+Connect `reference_ranges` to **Preview as Text**.\
+Each line shows the start and end in seconds from the beginning of the source file.\
+The node aligns the passage length to 0.08-second increments and excludes any silence it adds.
+
+To check an automatic selection before generation, leave `voice_lyrics` blank with `voice_audio` connected.\
+Run once, transcribe the `voice` range shown in the error message and run again.

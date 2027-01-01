@@ -101,6 +101,15 @@ ComfyUI を再起動します。参照用のファイルは自動で読み込ま
 `duration` に曲の長さの上限を秒で入力し、**実行する** を押します。\
 `ComfyUI/output/audio/` に FLAC 形式で保存されます。
 
+右側の **Reference ranges (seconds)** に、歌声と曲調に使った区間の開始・終了秒が表示されます。\
+自分のワークフローでは、`reference_ranges` を **Preview as Text** につなぎます。
+
+> **自動選択された歌声を先に書き起こすには**\
+> `voice_start` と `voice_end` を両方 `-1` にします。\
+> `caption` と `lyrics` を入力し、`voice_lyrics` を空欄にして実行します。\
+> 生成前に処理が止まり、エラーメッセージに参照区間が表示されます。\
+> `voice` の区間だけを `voice_lyrics` に書き起こして、もう一度実行します。
+
 歌声や伴奏が弱いときは、参照区間や `seed` を変えてみてください。
 
 ## ノードの設定
