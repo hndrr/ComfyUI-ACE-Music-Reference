@@ -39,7 +39,8 @@ def check_clip(clip):
         # Bind the actual positional calls. Parameter names and extra optional
         # arguments may change without breaking this integration.
         for method, count in ((encoder._plan, 1), (encoder._run_stage, 6),
-                              (encoder.lm.generate_stage, 9), (encoder.encode_token_weights, 1)):
+                              (encoder.lm.generate_stage, 9), (encoder.lm.step, 5),
+                              (encoder.encode_token_weights, 1)):
             inspect.signature(method).bind(*([None] * count))
     except (AttributeError, TypeError, ValueError) as exc:
         raise RuntimeError(INCOMPATIBLE) from exc

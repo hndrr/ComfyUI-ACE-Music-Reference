@@ -205,7 +205,7 @@ class FlashCPU(unittest.TestCase):
         table = self.lm.initial_state.num_embeddings
         self.assertEqual(table, 24576)
         with self.assertRaisesRegex(ValueError, "position table"):
-            pack.ace_music_reference.tokenizer._audio_rows(self.lm, torch.zeros(1, table + 1, fixture.W), 2)
+            pack.ace_music_reference.tokenizer._audio_rows(self.clip, torch.zeros(1, table + 1, fixture.W), 2)
 
         # Let the official LM enforce its actual limit, including the appended voice IDs.
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
@@ -222,6 +222,81 @@ class FlashCPU(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "position table"):
                 Music.execute(ref, "caption", "words", 600, 7, abc="z" * (space + 1), **options)
             self.assertEqual(step.call_count, 1)
+
+    def test_clip_eviction_during_cache_load(self):
+        from comfy import model_management as mm
+        from comfy.text_encoders.llama import KVCacheModel
+
+        tokenizer = pack.ace_music_reference.tokenizer
+        wave, _, _ = pack.ace_music_reference.passage.select(self.voice, "voice", 0, 3)
+        clips = {"voice": (wave, "test voice")}
+        load = KVCacheModel.load
+        original, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
+        layers = [m for m in self.lm.layers.modules() if isinstance(m, torch.nn.Linear)]
+        forwards = [m.forward for m in layers]
+
+        def encode():
+            return tokenizer.encode_references(self.clip, self.vae, clips)["voice"][1]
+
+        def evict(cache, state, device):
+            result = load(cache, state, device)
+            adapted = next(p for p in mm.loaded_models() if p.model is self.clip.cond_stage_model)
+            self.assertTrue(adapted.is_injected)
+            if failure == "ejected":
+                adapted.eject_model()  # Still resident, but the hooks are gone.
+            else:
+                mm.unload_model_and_clones(adapted)
+            self.assertFalse(adapted.is_injected)
+            if failure == "cache":
+                mm.unload_model_and_clones(state.patcher)
+            return result
+
+        expected = encode()
+        self.assertEqual(len(expected), 100)
+        for failure in (None, "ejected", "cache"):
+            with self.subTest(failure=failure), patch.object(KVCacheModel, "load", evict):
+                if failure is None:
+                    self.assertTrue(torch.equal(encode(), expected))
+                else:
+                    with patch.object(self.lm, "step") as step, self.assertRaisesRegex(RuntimeError, "LoRA"):
+                        encode()
+                    step.assert_not_called()
+            self.assertIn(self.clip.patcher, mm.loaded_models())
+            self.assertEqual([m.forward for m in layers], forwards)
+            plain, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
+            self.assertTrue(torch.equal(plain[0][1]["audio_codes"], original[0][1]["audio_codes"]))
+
+    def test_lora_lost_at_end_of_conversion(self):
+        tokenizer = pack.ace_music_reference.tokenizer
+        tokenize = tokenizer.tokenize
+
+        def lose_lora(clip, *args):
+            tokens = tokenize(clip, *args)
+            clip.patcher.eject_model()
+            return tokens
+
+        with patch.object(tokenizer, "tokenize", side_effect=lose_lora) as convert:
+            with self.assertRaisesRegex(RuntimeError, "LoRA"):
+                pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+            convert.assert_called_once()  # Stop before converting the second reference.
+        pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+
+    def test_nonfinite_last_layer_is_not_an_api_error(self):
+        def invalidate(layer, inputs, output):
+            inputs[0][:, -1].fill_(float("nan"))
+
+        with self.lm.layers[-1].register_forward_hook(invalidate):
+            with self.assertRaisesRegex(ValueError, "Non-finite ACE reference embeddings"):
+                pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+
+    def test_incompatible_step_fails_before_loading_weights(self):
+        with (
+            patch.object(self.lm, "step", lambda a, b, c, d, e, required: None),
+            patch.object(pack.ace_music_reference.tokenizer, "encode_references") as encode,
+            self.assertRaisesRegex(RuntimeError, "Check the ComfyUI version"),
+        ):
+            pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+        encode.assert_not_called()
 
     def test_prefill_requires_written_rows_and_preserves_lm(self):
         lm = self.lm
