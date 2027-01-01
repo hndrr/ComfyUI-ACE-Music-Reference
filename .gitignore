@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.safetensors
+*.ckpt
+*.pt
+*.wav
+*.flac
+*.mp3
