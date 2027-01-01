@@ -1,5 +1,6 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash, acemusic/reference.py.
-# Apache-2.0 (see LICENSE). Manual lyrics, ComfyUI AUDIO and explicit end times.
+# Apache-2.0 (see ../LICENSES/Apache-2.0.txt).
+# Adapted for manual lyrics, ComfyUI AUDIO and explicit end times.
 import numpy as np
 
 SAMPLE_RATE = 48000

@@ -1,4 +1,4 @@
-# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see LICENSE):
+# Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
 # acemusic/lm/contract.py (add_style) and acemusic/reference.py (voice_lyrics).
 # Insert style tokens and combine lyrics in ComfyUI's Flash prompt, using manual transcripts.
 """ACE Music v1 Flash voice and style references with native ComfyUI weights."""
@@ -130,7 +130,8 @@ class AceMusicReference:
     FUNCTION = "generate"
     RETURN_TYPES = ("LATENT", "STRING")
     RETURN_NAMES = ("song", "reference_ranges")
-    DESCRIPTION = "Use a vocal stem, a full mix for style, or both. Send song to VAE Decode Audio and reference_ranges to Preview as Text."
+    DESCRIPTION = ("Use ACE Music (https://acemusic.ai) with a vocal stem, a full mix for style, or both. "
+                   "Send song to VAE Decode Audio and reference_ranges to Preview as Text.")
 
     @classmethod
     def INPUT_TYPES(cls):
