@@ -3,6 +3,9 @@
 # acemusic/backend/song_encoder.py. Run the projector, prompt and level adjustment
 # on ComfyUI's CLIP with temporary bypass adapters for the tokenizer LoRA.
 #
+# ACE Music follows the prompt format of HoppouAI's LM Audio Tokenizer (flash_tokenize.py).
+# This node handles a single window per clip. See ../LICENSES/LM-Audio-Tokenizer/NOTICE.
+#
 # The shared-layer loop comes from FlashLM.step in Comfy-Org/ComfyUI v0.50.0
 # (comfy/text_encoders/ace_music_flash.py, GPL-3.0, see ../LICENSE).
 # Modified on 2027-01-01 to return all audio rows in one pass.

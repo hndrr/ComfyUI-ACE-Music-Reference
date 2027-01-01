@@ -2,7 +2,7 @@
 
 [English](README.md) · **日本語**
 
-ComfyUI の **ACE Music v1 Flash** で、歌声や曲調を参考に新しい曲を作るカスタムノードです。
+ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調を参考に新しい曲を作るカスタムノードです。
 
 歌声と伴奏を別々の音源から選び、それぞれの参照区間を指定できます。\
 片方だけでも使えます。
@@ -123,17 +123,19 @@ ComfyUI を再起動します。参照用のファイルは自動で読み込ま
 
 </details>
 
-## 対応環境
+## 対応環境とライセンス
 
 ComfyUI の ACE Music 内部 API を使います。\
 動作確認環境は ComfyUI v0.50.0、PyTorch 2.10.0、NVIDIA L4 です。
 
-## ライセンスと出典
+Copyright (C) 2027 hndrr
 
 このプロジェクト全体を [GNU General Public License バージョン 3](LICENSE)（`GPL-3.0-only`）で配布します。
 
 - [エンコーダー](ace_music_reference/ms2.py)、[区間選択](ace_music_reference/passage.py)、[音声トークナイザー](ace_music_reference/tokenizer.py)、[参照用プロンプト](ace_music_reference/nodes.py)には、[ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) から移植したコードが含まれます。元のコードには引き続き [Apache-2.0](LICENSES/Apache-2.0.txt) が適用されます。
+- [ACE Music のエンコーダー](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/latent_encoder.py#L8-L9)は、mcnameface の [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/tree/main/ms2_latent_encoder) の `model.py` と `decoder.py`（Apache-2.0）を移植したものです。[MS2 の NOTICE](LICENSES/MS2-Latent-Encoder/NOTICE) は重みと一部のサンプル音源に関する表示です。
+- [ACE Music の音声トークナイザー](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/audio_tokenizer.py#L5-L7)は、HoppouAI の [`flash_tokenize.py`](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/flash_tokenize.py) のプロンプト形式に従っています。このノードも同じ形式を使います。短い参照区間を一度に処理するため、重なり合う区間を合成する処理は移植していません。[LM Audio Tokenizer の NOTICE](LICENSES/LM-Audio-Tokenizer/NOTICE) には、HoppouAI が追加学習とスクリプトの作成を行ったと記載されています。
 - 音声トークナイザーの共有層の処理は、[ComfyUI v0.50.0 の `FlashLM.step`](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162)（[GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)）をもとに、1回の処理で音声の全フレームを出力するように変更しました。
 
-モデルには個別の利用条件があります。\
+モデルの重みと `flash_tokenize.py` は同梱していません。[MS2 の重み](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/blob/main/LICENSE-ACE-Music-v1-Flash)と [LM Audio Tokenizer の配布物](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE)には、いずれも ACE Music v1 Flash Community License が付属します。`flash_tokenize.py` に個別のライセンス表記はありません。HoppouAI は LM Audio Tokenizer の用途を研究・学習・個人プロジェクトに限定しています。\
 [チェックポイント](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)、[エンコーダー](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder)、[トークナイザー](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer)の配布条件を確認し、使用許可のある音源を使ってください。
