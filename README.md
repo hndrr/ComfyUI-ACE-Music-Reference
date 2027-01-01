@@ -2,7 +2,7 @@
 
 **English** · [日本語](README.ja.md)
 
-Generate a song in ComfyUI with **ACE Music v1 Flash**.
+Generate a song in ComfyUI with **[ACE Music](https://acemusic.ai) v1 Flash**.
 
 Use a vocal stem for the voice and a backing track for the style.\
 You can use either input on its own or select a different passage from each.
@@ -124,9 +124,14 @@ Select the reference node and click **Node Info** to open the [settings guide](w
 This node uses ComfyUI’s internal ACE Music APIs.\
 Verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
 
-- [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
+Copyright (C) 2027 hndrr
 
-- The shared layers in [tokenizer.py](ace_music_reference/tokenizer.py) follow [ComfyUI’s FlashLM.step](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)), adapted to return all audio frames.
+This project as a whole is distributed under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`).
 
-Model terms are separate.\
+- The [latent encoder](ace_music_reference/ms2.py), [passage selection](ace_music_reference/passage.py), [audio tokenizer](ace_music_reference/tokenizer.py) and [reference prompts](ace_music_reference/nodes.py) include code adapted from [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash). The original code remains licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
+- [ACE Music’s encoder](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/latent_encoder.py#L8-L9) ports `model.py` and `decoder.py` from mcnameface’s [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/tree/main/ms2_latent_encoder) (Apache-2.0). The [MS2 NOTICE](LICENSES/MS2-Latent-Encoder/NOTICE) covers the weights and certain audio examples.
+- [ACE Music’s tokenizer](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/audio_tokenizer.py#L5-L7) follows the prompt format in [HoppouAI’s `flash_tokenize.py`](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/flash_tokenize.py). This node uses that format for each short clip without blending overlapping windows. The [LM Audio Tokenizer NOTICE](LICENSES/LM-Audio-Tokenizer/NOTICE) credits HoppouAI for the fine-tune and scripts.
+- The shared-layer loop in the tokenizer is adapted from [`FlashLM.step` in ComfyUI v0.50.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py#L97-L162) ([GPL-3.0](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/LICENSE)). We modified the loop to return all audio frames in one pass.
+
+This repository does not include model weights or `flash_tokenize.py`. The [MS2 weights](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/blob/main/LICENSE-ACE-Music-v1-Flash) and [LM Audio Tokenizer release](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE) both ship with the ACE Music v1 Flash Community License. The script has no separate license header. HoppouAI limits its release to research, learning and personal projects.\
 Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.
