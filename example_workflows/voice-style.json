@@ -1,5 +1,5 @@
 {
-  "last_node_id": 6,
+  "last_node_id": 7,
   "last_link_id": 8,
   "nodes": [
     {
@@ -7,11 +7,11 @@
       "type": "CheckpointLoaderSimple",
       "pos": [
         30,
-        30
+        40
       ],
       "size": [
-        390,
-        105
+        426,
+        109
       ],
       "flags": {},
       "order": 0,
@@ -44,24 +44,26 @@
           "slot_index": 2
         }
       ],
-      "title": "ACE Music v1 Flash",
+      "title": "Load Checkpoint · ACE Music v1 Flash",
       "properties": {
         "Node name for S&R": "CheckpointLoaderSimple"
       },
       "widgets_values": [
         "ace_music_v1_flash_int8_convrot.safetensors"
-      ]
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
     },
     {
       "id": 1,
       "type": "LoadAudio",
       "pos": [
         30,
-        220
+        291
       ],
       "size": [
-        390,
-        180
+        426,
+        190
       ],
       "flags": {},
       "order": 1,
@@ -77,24 +79,26 @@
           "slot_index": 0
         }
       ],
-      "title": "歌声 · 分離済みのボーカル",
+      "title": "Load Audio · Vocals",
       "properties": {
         "Node name for S&R": "LoadAudio"
       },
       "widgets_values": [
         "vocals.wav"
-      ]
+      ],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
     },
     {
       "id": 2,
       "type": "LoadAudio",
       "pos": [
         30,
-        480
+        596
       ],
       "size": [
-        390,
-        180
+        426,
+        190
       ],
       "flags": {},
       "order": 2,
@@ -110,24 +114,26 @@
           "slot_index": 0
         }
       ],
-      "title": "曲調 · ミックスまたは伴奏",
+      "title": "Load Audio · Style",
       "properties": {
         "Node name for S&R": "LoadAudio"
       },
       "widgets_values": [
         "style.wav"
-      ]
+      ],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
     },
     {
       "id": 3,
       "type": "AceMusicReference",
       "pos": [
-        500,
-        30
+        557,
+        40
       ],
       "size": [
-        485,
-        635
+        508,
+        746
       ],
       "flags": {},
       "order": 3,
@@ -169,7 +175,7 @@
           "slot_index": 0
         }
       ],
-      "title": "ACE Music Flash · 歌声と曲調の参照",
+      "title": "ACE Music Flash · Voice & Style Reference",
       "properties": {
         "Node name for S&R": "AceMusicReference"
       },
@@ -185,18 +191,20 @@
         6,
         24,
         "turn"
-      ]
+      ],
+      "color": "#463767",
+      "bgcolor": "#322f45"
     },
     {
       "id": 6,
       "type": "VAEDecodeAudio",
       "pos": [
-        1080,
-        30
+        1165,
+        40
       ],
       "size": [
-        310,
-        92
+        377,
+        100
       ],
       "flags": {},
       "order": 4,
@@ -227,18 +235,20 @@
       "properties": {
         "Node name for S&R": "VAEDecodeAudio"
       },
-      "widgets_values": []
+      "widgets_values": [],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
     },
     {
       "id": 4,
       "type": "SaveAudioAdvanced",
       "pos": [
-        1080,
-        222
+        1165,
+        291
       ],
       "size": [
-        370,
-        238
+        377,
+        230
       ],
       "flags": {},
       "order": 5,
@@ -258,14 +268,40 @@
           "slot_index": 0
         }
       ],
-      "title": "生成した曲を保存 · FLAC",
+      "title": "Save Audio (Advanced)",
       "properties": {
         "Node name for S&R": "SaveAudioAdvanced"
       },
       "widgets_values": [
         "audio/ace_music_vocal_style",
         "flac"
-      ]
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 7,
+      "type": "MarkdownNote",
+      "pos": [
+        1165,
+        596
+      ],
+      "size": [
+        377,
+        190
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Text fields · 入力欄の順序",
+      "properties": {},
+      "widgets_values": [
+        "**1. caption**  \nDescribe the new song · 作りたい曲の説明\n\n**2. lyrics**  \nNew lyrics · 新しく歌わせたい歌詞\n\n**3. voice_lyrics**  \nWords in the vocal clip · 参照区間の歌詞"
+      ],
+      "color": "#443922",
+      "bgcolor": "#39332a"
     }
   ],
   "links": [
@@ -338,10 +374,10 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.85,
+      "scale": 0.82,
       "offset": [
-        55,
-        90
+        102,
+        149
       ]
     }
   },

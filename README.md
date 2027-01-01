@@ -1,46 +1,80 @@
-# ACE Music Flash · Voice & Style Reference
+# ComfyUI-ACE-Music-Reference
 
-ACE Music v1 Flash で歌声と曲調を参照し、新しい歌詞の曲を生成する ComfyUI カスタムノードです。歌声だけ、曲調だけ、両方の組み合わせで使えます。元の旋律や歌詞がそのまま残るとは限りません。
+**English** · [日本語](README.ja.md)
 
-[サンプルワークフロー](voice-style.json)には、歌声の 1〜9 秒と曲調の 6〜24 秒を参照する例が入っています。入力音源とモデルの重みは各自で用意してください。
+Generate a new song with **ACE Music v1 Flash** in ComfyUI. Use a vocal stem for the singing voice, a second track for the arrangement, or either one on its own. Each input has its own start and end times.
 
-## セットアップ
+[Example workflow](example_workflows/voice-style.json) · [Installation](#installation) · [Models](#models) · [Node guide](web/docs/AceMusicReference.md)
 
-ComfyUI のルートディレクトリで次のコマンドを実行します。すでに同じノードが組み込まれている環境では、二重にインストールしないでください。
+![ComfyUI workflow with a vocal stem and a backing track feeding the reference node, followed by VAE Decode Audio and Save Audio](docs/images/workflow.png)
+
+## Installation
+
+Run this command from the folder that contains ComfyUI’s `main.py`.
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
 ```
 
-ComfyUI に付属する Python 環境と PyTorch を使います。NVIDIA L4、ComfyUI v0.50.0、PyTorch 2.10.0 で生成を確認しました。ComfyUI の内部 API に依存するため、別バージョンでは動作が変わる場合があります。
+The node uses ComfyUI’s existing PyTorch installation. No additional pip packages are required. If your installation already includes **ACE Music Flash · Voice & Style Reference**, skip this step.
 
-[Comfy-Org 版のチェックポイント](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)を `models/checkpoints/` に、次の参照用の重みを `models/ace_music_v1_flash/audio-encoder/` 配下に置きます。ノードは外部への送信やダウンロードを行いません。
+## Models
 
-| 配布元 | 配置先 |
+Already using the Comfy-Org INT8 checkpoint? Keep it in `models/checkpoints/` and download just the three reference files. Click a filename to download it.
+
+| File | Purpose |
 | --- | --- |
-| [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) | `ms2/ms2_latent_encoder.safetensors` |
-| [LM Audio Tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) | `tokenizer/flash-audiotok-lm-lora.safetensors` と `tokenizer/flash-audiotok-lm-projector.safetensors` |
+| [ace_music_v1_flash_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music checkpoint for Load Checkpoint |
+| [ms2_latent_encoder.safetensors](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/resolve/main/ms2_latent_encoder.safetensors) | Reference audio encoder |
+| [flash-audiotok-lm-lora.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-lora.safetensors) | Audio tokenizer adapter |
+| [flash-audiotok-lm-projector.safetensors](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/resolve/main/flash-audiotok-lm-projector.safetensors) | Audio tokenizer projector |
 
-配布元の利用条件と NOTICE を確認し、使用許可のある音源を選んでください。配置後に ComfyUI を再起動し、ノード検索で `ACE Music Flash · Voice & Style Reference` を選びます。
+Create the folders below if needed, then restart ComfyUI. The node loads the three reference files automatically.
 
-## 使い方
-
-1. [サンプル](voice-style.json)を開き、Load Checkpoint で ACE Music v1 Flash を選択します。MODEL、CLIP、VAE は同じチェックポイントから接続します。
-2. 歌声を参照する場合は、Load Audio の `vocals.wav` を手元の分離済みボーカルに差し替え、`voice_audio` に接続します。参照区間で歌っている言葉を `voice_lyrics` に入力します。伴奏の分離と歌詞の自動認識は行いません。
-3. 曲調を参照する場合は、Load Audio の `style.wav` を手元の伴奏またはミックス音源に差し替え、`style_audio` に接続します。片方だけ使う場合は、使わない Load Audio を外します。
-4. 各音源の `start` と `end` を秒で指定します。区間は 3～20 秒です。両方を `-1` にすると自動選択し、開始秒だけ指定すると終了位置を自動で決めます。モデルは 2 フレーム（0.08 秒）単位で処理します。
-5. 新曲の説明を `caption`、新しい歌詞を `lyrics` に入力します。歌声参照の場合は新しい歌詞が必須です。`duration` は生成秒数の上限です。出力を VAE Decode Audio に接続します。
-
-`style_mode` では、音楽トークンを参照欄に置く `slot`、前の会話として渡す `turn`、両方を使う `both` を選べます。同時参照では言語モデルに両方のトークンを渡し、音響モデルの先頭には歌声を固定します。曲調だけの場合は曲調の音源を固定します。参照部分はデコード前に取り除きます。
-
-## テスト
-
-Python と NumPy がある環境で、このリポジトリのルートから実行します。GPU やモデルを使わずに、参照区間の選択、入力チェック、サンプルとノードの整合性を確認できます。
-
-```sh
-python -m unittest discover -s tests -v
+```text
+ComfyUI/models/
+├── checkpoints/
+│   └── ace_music_v1_flash_int8_convrot.safetensors
+└── ace_music_v1_flash/
+    └── audio-encoder/
+        ├── ms2/
+        │   └── ms2_latent_encoder.safetensors
+        └── tokenizer/
+            ├── flash-audiotok-lm-lora.safetensors
+            └── flash-audiotok-lm-projector.safetensors
 ```
 
-## 実装とライセンス
+## Generate your first song
 
-[ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4) の参照処理に基づいています。`ms2.py` は同版の `acemusic/backend/pytorch/latent_encoder.py` を ComfyUI のデコーダー向けに変更し、`passage.py` は `acemusic/reference.py` の選択処理に終了秒の指定を追加しました。両ファイルの原典のライセンスは [Apache-2.0](LICENSE) です。モデルの利用条件は別途適用されます。
+1. Open **ComfyUI-ACE-Music-Reference → voice-style** in the template browser. You can also drag `example_workflows/voice-style.json` from the installed folder onto the canvas. Select the ACE Music checkpoint in the top-left node.
+2. Replace `vocals.wav` and `style.wav` with your own audio. These filenames are placeholders. Disconnect the unused Load Audio node if you only want one reference.
+3. Match the time ranges to your files. The example takes **1–9 seconds** from the vocal and **6–24 seconds** from the backing track. Select **3–20 seconds** from each file, or set both times to `-1` for automatic selection.
+4. Enter the words from the vocal excerpt in `voice_lyrics`. Enter the **new** lyrics in `lyrics` and describe the song in `caption`.
+5. Click **Run**. The example saves a FLAC file in `ComfyUI/output/audio/`.
+
+## Choose your references
+
+| Goal | Connect | Lyrics |
+| --- | --- | --- |
+| Singing voice | Isolated vocals → `voice_audio` | Fill in both `voice_lyrics` and `lyrics`. |
+| Musical style | Instrumental or full mix → `style_audio` | Leave `voice_lyrics` blank. For an instrumental, leave `lyrics` blank too. |
+| Voice and style | Connect both inputs | Use the words from the vocal stem for `voice_lyrics`. |
+
+For voice and style together, connect both audio inputs and start with `style_mode = turn`. The `both` setting combines two ways of sending the style track to the model. It does not enable the vocal input.
+
+Prepare the vocal stem and its transcript before loading the audio. If the voice drops out or the backing track is too quiet, try a different passage or seed.
+
+For the [full node guide](web/docs/AceMusicReference.md) in ComfyUI, select the reference node and click **Node Info**.
+
+<details>
+<summary>Show the Info panel</summary>
+
+![ComfyUI Info panel showing the audio inputs and the three text fields](docs/images/node-info.en.png)
+
+</details>
+
+## Compatibility and credits
+
+This node uses ComfyUI’s internal ACE Music APIs. The example ran on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
+
+Based on [ACE Music v0.4.4](https://github.com/ACE-Music/ACE-Music-V1-Flash/tree/v0.4.4). See the [Apache-2.0 license](LICENSE) and the source notes in [ms2.py](ace_music_reference/ms2.py) and [passage.py](ace_music_reference/passage.py). Model terms are separate. Review the [checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash), [encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) and [tokenizer](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) licenses and use audio you have permission to use.

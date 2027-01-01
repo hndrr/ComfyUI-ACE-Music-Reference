@@ -21,7 +21,7 @@ class ReferenceTests(unittest.TestCase):
             spec.loader.exec_module(cls.pack)
 
     def test_workflow_and_missing_inputs(self):
-        workflow = json.loads((PACK / "voice-style.json").read_text())
+        workflow = json.loads((PACK / "example_workflows" / "voice-style.json").read_text())
         node, = (n for n in workflow["nodes"] if n["type"] == "AceMusicReference")
         cls = self.pack.NODE_CLASS_MAPPINGS[node["type"]]
         schema = cls.INPUT_TYPES()
@@ -40,7 +40,7 @@ class ReferenceTests(unittest.TestCase):
             cls().generate(**linked, **values)
 
     def test_auto_passage_and_fixed_start(self):
-        passage = self.pack.passage
+        passage = self.pack.ace_music_reference.passage
         rate = passage.SAMPLE_RATE
         audio = np.zeros((24 * rate, 2), dtype=np.float32)
         with self.assertRaisesRegex(ValueError, "silent"):
