@@ -7,13 +7,13 @@ Generate a song in ComfyUI with **ACE Music v1 Flash**.
 Use a vocal stem for the voice and a backing track for the style.\
 You can use either input on its own or select a different passage from each.
 
-[Example workflow](example_workflows/voice-style.json) · [Installation](#installation) · [Models](#models) · [Node guide](web/docs/AceMusicReference.md)
+[Official-node workflow](example_workflows/official-voice-style.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
 
-![ComfyUI workflow with a vocal stem and a backing track feeding the reference node, followed by VAE Decode Audio and Save Audio](docs/images/workflow.png)
+![Reference CLIP to Generate Music, Reference Latent, KSampler and Trim Reference](example_workflows/official-voice-style.jpg)
 
 ## Installation
 
-Already have **ACE Music Flash · Voice & Style Reference**? Skip to [Models](#models).
+If you already installed the original node, update this repository and restart ComfyUI to see the three new nodes.
 
 From the folder containing ComfyUI’s `main.py`, run the following command.
 
@@ -53,76 +53,62 @@ ComfyUI/models/
 
 Restart ComfyUI. The node loads the reference files automatically.
 
-## Generate your first song
+## Generate with the official nodes
 
-### 1. Open the workflow
+Open [official-voice-style.json](example_workflows/official-voice-style.json) in ComfyUI or choose **Templates → ComfyUI-ACE-Music-Reference → official-voice-style**. Select your Flash checkpoint and replace the two example filenames. No recordings are included.
 
-Go to **Templates → ComfyUI-ACE-Music-Reference → voice-style**.\
-You can also drag `example_workflows/voice-style.json` onto the canvas.
+### 1. Choose the references
 
-Select the ACE Music checkpoint in **Load Checkpoint**.
-
-### 2. Choose your audio
-
-Replace the example filenames with your own audio. No recordings are included.
+Connect CLIP and VAE from **Load Checkpoint** to [**Reference CLIP**](web/docs/AceMusicReferenceClip.md). Connect one or both recordings. Disconnect any unused input.
 
 | Load Audio | Input | Source | Example range |
 | --- | --- | --- | --- |
 | `vocals.wav` | `voice_audio` | Isolated singing | 1–9 s |
 | `style.wav` | `style_audio` | Backing track or full mix | 6–24 s |
 
-Disconnect any unused input. If you use both, start with `style_mode = turn`.
+Pick **3–20 seconds** from each file or set both times to `-1` for automatic selection. **Preview as Text** shows the actual `reference_ranges` after alignment to 0.08-second increments. For vocals, enter the words sung in that passage in `voice_lyrics`. Leave it blank and run once to see the selected range in the error before transcribing.
 
-> The `both` setting sends the same style clip to the model in two ways.\
-> To use voice and style together, connect both audio inputs.
+For style, `slot` puts the clip in the current prompt, `turn` uses a previous example and `both` does both with the same clip. Try `turn` with vocals.
 
-Pick **3–20 seconds** from each file.\
-Set both start and end to `-1` for automatic selection.
+### 2. Describe the new song
 
-### 3. Fill in the text fields
+Connect the new CLIP to **ACE Music Flash Generate Music** (`TextEncodeAceMusicFlash`). Enter the caption, new lyrics, maximum duration and seed there. Voice needs new lyrics. For a style-only instrumental leave both lyric fields empty. Use the original checkpoint CLIP on any branch that should have no reference.
 
-The reference node has three text boxes, in this order.
+The official node controls the plan, ABC, sampling parameters and loop depth. To match the original workflow, enable **generate missing ABC** with vocals and disable it for style alone. To edit the score separately, use the same reference CLIP and song settings on **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`). Connect its `abc` to Generate Music and its `plan` to **Plan mode → use supplied plan**.
 
-| Field | What to enter |
-| --- | --- |
-| `caption` | Genre, instruments and mood of the new song |
-| `lyrics` | New words for the singer |
-| `voice_lyrics` | Exact words sung in the selected vocal passage |
+### 3. Sample and save
 
-**Voice reference** — Prepare the vocal stem and transcript first. Fill in both lyric fields.
+1. Send the same Generate Music CONDITIONING to [**Reference Latent**](web/docs/AceMusicReferenceLatent.md) and both **positive** and **negative** on **KSampler**. Keep **CFG 1**. Connect MODEL from the checkpoint.
+2. Connect Reference Latent to **latent_image**. To reproduce the original settings, use the same fixed seed as Generate Music, **15 steps**, **ab3**, **simple**, **denoise 1**.
+3. Send the sampled LATENT through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint VAE. **Run** saves the new song as FLAC under `ComfyUI/output/audio/`.
 
-**Style only** — Leave `voice_lyrics` blank. For an instrumental, leave `lyrics` blank too.
+**Timing.** At 25 frames per second, Generate Music’s `seconds` includes the reference and 26 silent frames. Leave it unconnected. Reference Latent reads the actual `audio_codes` length, including when the song ends early. The mask protects the prefix and Trim removes exactly those frames. With both inputs, only the voice is prefixed and the style goes into the prompt. The combined length is capped at **600 seconds** (15,000 frames), so a long request may yield a shorter song.
 
-### 4. Run and save
+### Existing workflows
 
-Set `duration` to the maximum length in seconds and click **Run**.\
-The workflow saves a FLAC file in `ComfyUI/output/audio/`.
-
-**Reference ranges (seconds)** shows the start and end times used for each input.\
-In your own workflow, connect `reference_ranges` to **Preview as Text**.
-
-> **Need the words for an automatically selected passage?**\
-> Set `voice_start` and `voice_end` to `-1`. Fill in `caption` and `lyrics`, leave `voice_lyrics` blank and click **Run**.\
-> The node stops before generation and shows the selected times in the error message.\
-> Transcribe just the `voice` passage into `voice_lyrics` and run again.
-
-If the voice or backing track is hard to hear, try another passage or seed.
-
-## Node guide
-
-Select the reference node and click **Node Info** to open the [settings guide](web/docs/AceMusicReference.md).
+[voice-style.json](example_workflows/voice-style.json) and the original [Voice & Style Reference](web/docs/AceMusicReference.md) node still work with their saved inputs and outputs. The original node runs the same reference steps internally.
 
 <details>
-<summary>Show the Info panel</summary>
+<summary>Original workflow and Node Info</summary>
 
-![ComfyUI Info panel showing the audio inputs and the three text fields](docs/images/node-info.en.png)
+![Original single-node workflow](docs/images/workflow.png)
+
+![Original Node Info](docs/images/node-info.en.png)
 
 </details>
+
+## Integration and tests
+
+The new workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models. GPU execution, real weights, decoded sound quality and VRAM use remain unverified for this change.
+
+- [Flash tokenizer and encoder](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) have no reference inputs. On the cloned CLIP only, we adapt `tokenize_with_weights` (chat markers and transcript), `_plan` (voice duration), `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in bfloat16) and `encode_token_weights` (prepend codes before the official seconds calculation). The clone shares weights and leaves the original CLIP’s methods unchanged.
+- The audio tokenizer still uses FlashLM shared layers, ComfyUI prefetch and temporary bypass LoRA injections. MS2 uses the checkpoint’s folded decoder. The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the LATENT. Changed signatures, missing reference data and inconsistent lengths raise errors. Use a single Generate Music conditioning and connect KSampler directly to Trim.
+- Run `python -m unittest discover -s tests -v` from this repository. For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies. Optionally set `ACE_BASELINE_DIR` to a separate checkout of the original node for a three-way comparison. Tests create local temporary weights, use a synthetic MS2 substitute and supply deterministic plan and ABC text to the reduced LM.
 
 ## Compatibility and credits
 
 This node uses ComfyUI’s internal ACE Music APIs.\
-Verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
+The original standalone implementation was verified on ComfyUI v0.50.0 with PyTorch 2.10.0 and an NVIDIA L4.
 
 - [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) ([Apache-2.0](LICENSE)) provides the basis for the latent encoder, passage selection, audio tokenizer and reference prompts.
 
