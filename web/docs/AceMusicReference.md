@@ -53,6 +53,9 @@ Set both times to match the words in `voice_lyrics`.
 - `duration` sets the maximum length in seconds.
 - Keep `seed` fixed to compare references.
 
+With a voice reference, a stop token in the first second of new music triggers up to five retries.
+Each retry changes only the music seed. If the error persists, try a different seed or vocal passage.
+
 1. Connect **song** to **samples** on **VAE Decode Audio**.
 2. Connect the same checkpoint’s `VAE` to the decoder.
 3. Send `AUDIO` to **Save Audio (Advanced)**.

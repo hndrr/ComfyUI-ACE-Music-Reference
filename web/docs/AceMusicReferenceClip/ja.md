@@ -51,3 +51,6 @@
 - 元の `CLIP` で作った ABC や手書きの ABC は、接続できても使わないでください。
 
 Generate Music の `CONDITIONING` を **ACE Music Flash Reference Latent** と **KSampler** に渡します。
+
+歌声の参照直後に新しい曲が1秒未満で早期終了すると、音楽生成用の seed だけを変えて最大5回再試行します。
+それでもエラーが出たら、seed か歌声の参照区間を変えてください。

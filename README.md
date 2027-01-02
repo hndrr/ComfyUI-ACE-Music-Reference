@@ -167,6 +167,16 @@ A prompt that fills the context window raises an error.
 > - Decoding without **Trim Reference** leaves the reference and silence at the start of the song.
 > - Feeding **KSampler** `CONDITIONING` from another branch or the original `CLIP` can generate the song from the wrong, possibly truncated music codes.
 
+#### If the song stops right after the vocal passage
+
+With `voice_audio` connected, the model can mistake the end of the passage for the end of the song.
+If it emits a stop token before one second of new music (25 tokens), the node retries **only the music tokens** up to five times.
+Each retry increases the music seed by one and reuses the references, plan, and ABC score.
+The KSampler seed stays the same.
+
+Reaching the requested duration or the context limit does not trigger a retry.
+If all five retries stop early, try another seed or select a different vocal passage.
+
 ### Existing workflows
 
 [voice-style.json](example_workflows/voice-style.json) and the original [Voice & Style Reference](web/docs/AceMusicReference.md) node still work with their saved inputs and outputs.
