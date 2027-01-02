@@ -1,7 +1,5 @@
 Generate a song with [ACE Music](https://acemusic.ai) using a voice, a musical style, or both.
 
-The all-in-one **Voice & Style Reference** node is still available. You can use your saved workflows without changes.
-
 ## Connect the inputs
 
 1. Select ACE Music v1 Flash in **Load Checkpoint**.
