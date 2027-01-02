@@ -141,14 +141,56 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(len(music["outputs"][0]["links"]), 3)
         self.assertNotIn("AceMusicReference", by_type)
 
+    def test_score_preserves_other_plan_fields(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        plan = ("<think>\ncaption: |-\n  A ballad\n  bpm: slow\nbpm: 88 # initial\n"
+                "keyscale: C major\ntimesignature: 4\nduration: 30\nlanguage: en\n</think>")
+        for score in ("", "X:1\nK:Ddor\nM:C\nQ:fast", "Q:1/0=99\nM:3/0"):
+            self.assertEqual(follow(plan, score, "")[0], plan)
+        updated, meta = follow(plan, "Q:92.5\nK:Abmaj", "")
+        self.assertEqual(updated, plan.replace("88", "92.5").replace("C major", "A♭ major"))
+        self.assertEqual(meta["caption"], "A ballad\nbpm: slow")
+        self.assertEqual(follow(plan, "Q:120\nK:Am\nM:6/8", plan)[0], plan)
+
+    def test_plan_kept_if_edit_would_break_yaml(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        for text in ("<think>\n</think>", "<think>\n# comment\n</think>"):
+            self.assertEqual(follow(text, "K:G", text), (text, None))
+        plan = "<think>\nkeyscale: &key C major\ncaption: *key\nbpm: 90\n</think>"
+        updated, meta = follow(plan, "Q:86\nK:G", "")
+        self.assertEqual(updated, plan)
+        self.assertEqual(meta, {"keyscale": "C major", "caption": "C major", "bpm": 90})
+
+    def test_only_initial_abc_header_sets_the_plan(self):
+        read = self.pack.ace_music_reference.reference.score_metas
+        for score, expected in (
+            ("M:4/4\nK:C\nz|\nQ:1/4=60", {"timesignature": "4", "keyscale": "C major"}),
+            ("M:C\nK:C\nz|\nM:3/4", {"keyscale": "C major"}),
+            ("K:Ddor\nz|\nK:F", {}),
+            ("X:1\r\n% comment\r\nQ:86\r\nK:\r\nM:3/4\r\nK:F", {"bpm": 86}),
+            ("M:6/8\nz|\nQ:60\nK:G", {"timesignature": "6"}),
+        ):
+            with self.subTest(score=score):
+                self.assertEqual(read(score), expected)
+
+    def test_unusable_tempo_leaves_plan_bpm_intact(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        plan = "<think>\ncaption: test\nbpm: 112\n</think>"
+        for tempo in ("0", "1/4=0", "1/4=0.0", "1/100=1", "9" * 400, "9" * 400 + "/4=1", "9" * 4500 + "/4=1"):
+            with self.subTest(tempo=tempo[:12], length=len(tempo)):
+                updated, meta = follow(plan, f"Q:{tempo}\nK:G\nz|", "")
+                self.assertIn("bpm: 112\n", updated)
+                self.assertEqual(meta["bpm"], 112)
+                self.assertEqual(meta["keyscale"], "G major")
+
     def test_plan_limit_and_range_output(self):
         reference = self.pack.ace_music_reference.reference
         plan = Mock(return_value=("plan", {}))
         clip = SimpleNamespace(
             clone=SimpleNamespace,
             tokenizer=SimpleNamespace(tokenize_with_weights=lambda text, ids, **kw: dict(
-                kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2)),
-            cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), encode_token_weights=Mock()),
+                kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2, plan="", abc="", use_abc=True)),
+            cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), generate=Mock(), encode_token_weights=Mock()),
         )
         codes = np.zeros(526, dtype=np.int64)
         refs = {"voice": (np.zeros((526, 128)), codes)}

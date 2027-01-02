@@ -81,7 +81,14 @@ Connect one or both recordings, and disconnect any unused input.
 
 - Pick **3–20 seconds** from each file.
 - Set both start and end to `-1` for automatic selection.
-- Connect `reference_ranges` to **Preview as Text** to check the actual range after alignment to 0.08-second increments.
+- Connect `reference_ranges` to **Preview as Text** to check the actual range after alignment to 0.08-second increments, excluding the separator.
+
+For vocals, a manual `voice_end` sets an upper limit.
+The node can trim a long stretch of silence or barely audible noise after a short vocal phrase.
+It trims only the end, after at least 0.3 seconds of near-silence, leaving about 0.08 seconds after the last sound while preserving the minimum length.
+To protect soft endings in quiet recordings, the node compares the tail with the louder parts of the passage (the 99th percentile). A single brief click has little effect on this comparison.
+If the singing occupies only a tiny fraction of the passage and silence remains, move `voice_end` closer to the last word.
+The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 **Vocal transcript**
 
@@ -119,6 +126,14 @@ Enter the caption, new lyrics, maximum duration, and seed there:
   1. Pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
   2. Connect its `abc` output to the `abc` input on Generate Music.
   3. Select **Plan mode → use supplied plan** on Generate Music and connect `plan`.
+
+With the reference `CLIP`, **Generate ABC** returns a plan that follows the score’s tempo (`Q:`, in quarter notes per minute), key (`K:`), and meter numerator (`M:`).
+**Generate Music** does the same for a connected score or one it generates itself.
+
+Only the initial ABC header through the first `K:` line sets these values. Changes later in the score do not affect the plan.
+Missing or unrecognized header fields leave the corresponding plan values unchanged. The node ignores tempos that are nonfinite or round to zero.
+Values in a supplied plan take priority. The header fills fields left blank or set to an empty string, YAML `null`, or `N/A`.
+Both nodes accept a plan written on one line, such as `{caption: test, bpm: 88}`. If applying the score would break the YAML, they keep the original plan.
 
 > [!WARNING]
 > **ABC for a voice reference**
@@ -188,8 +203,9 @@ Changing the seed by just 1 reuses five of the six music seeds.
   We adapt the following methods only on the cloned `CLIP`.
   - `tokenize_with_weights` (chat markers and transcript)
   - `_plan` (voice duration)
+  - `generate` (align the returned plan with the ABC header)
   - `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in `bfloat16`)
-  - `encode_token_weights` (prepend codes before ComfyUI’s seconds calculation)
+  - `encode_token_weights` (align the plan for the music LM and DiT, then prepend codes before ComfyUI’s seconds calculation)
 
   The clone shares weights and leaves the original `CLIP`’s methods unchanged.
 

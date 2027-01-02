@@ -36,11 +36,18 @@ The [ACE Music v1 Flash Acceptable Use Policy (Exhibit A, item 2)](https://huggi
 
 Times are in seconds from the start of each file:
 
-- **1 → 9** selects eight seconds.
+- **1 → 9** selects up to eight seconds.
 - **6 → -1** starts at six seconds and finds the end automatically.
 - **-1 → -1** selects the passage automatically.
 
 Set both times to match the words in `voice_lyrics`.
+
+For vocals, a manual `voice_end` sets an upper limit.
+The node can trim a long stretch of silence or barely audible noise after a short vocal phrase.
+It trims only the end, after at least 0.3 seconds of near-silence, leaving about 0.08 seconds after the last sound while preserving the minimum length.
+To protect soft endings in quiet recordings, the node compares the tail with the louder parts of the passage (the 99th percentile). A single brief click has little effect on this comparison.
+If the singing occupies only a tiny fraction of the passage and silence remains, move `voice_end` closer to the last word.
+The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 ## Style mode
 
@@ -52,6 +59,9 @@ Set both times to match the words in `voice_lyrics`.
 
 - `duration` sets the maximum length in seconds.
 - Keep `seed` fixed to compare references.
+
+With vocals, the node reads the tempo, key, and meter numerator from the generated ABC header through the first `K:` line.
+The node ignores changes later in the score, missing or unrecognized fields, and tempos that are nonfinite or round to zero.
 
 With a voice reference, a stop token in the first second of new music triggers up to five retries.
 Each retry increments only the music seed by one.

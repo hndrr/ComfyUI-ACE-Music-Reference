@@ -15,6 +15,13 @@ Use a vocal stem, a style recording, or both with ComfyUI’s [ACE Music](https:
 - Use `-1` for both to select automatically, or only for the end to find a stop after your chosen start.
 - Displayed ranges follow the actual 0.08-second alignment and exclude the separator.
 
+For vocals, a manual `voice_end` sets an upper limit.
+The node can trim a long stretch of silence or barely audible noise after a short vocal phrase.
+It trims only the end, after at least 0.3 seconds of near-silence, leaving about 0.08 seconds after the last sound while preserving the minimum length.
+To protect soft endings in quiet recordings, the node compares the tail with the louder parts of the passage (the 99th percentile). A single brief click has little effect on this comparison.
+If the singing occupies only a tiny fraction of the passage and silence remains, move `voice_end` closer to the last word.
+The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
+
 ### Vocal transcript
 
 With vocals, put only the words sung in the selected passage in **voice_lyrics**.
@@ -41,6 +48,14 @@ For separate scoring:
 
 1. Connect the same `CLIP` and song settings to **ACE Music Flash Generate ABC**.
 2. Connect its `abc` and `plan` to **Generate Music** under **use supplied plan**.
+
+With the reference `CLIP`, **Generate ABC** returns a plan that follows the score’s tempo (`Q:`, in quarter notes per minute), key (`K:`), and meter numerator (`M:`).
+**Generate Music** does the same for a connected score or one it generates itself.
+
+Only the initial ABC header through the first `K:` line sets these values. Changes later in the score do not affect the plan.
+Missing or unrecognized header fields leave the corresponding plan values unchanged. The node ignores tempos that are nonfinite or round to zero.
+Values in a supplied plan take priority. The header fills fields left blank or set to an empty string, YAML `null`, or `N/A`.
+Both nodes accept a plan written on one line, such as `{caption: test, bpm: 88}`. If applying the score would break the YAML, they keep the original plan.
 
 **ABC for a voice reference**
 

@@ -1,12 +1,15 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
-# acemusic/lm/contract.py (add_style), acemusic/reference.py (voice_lyrics),
-# and acemusic/lm/stages.py (early voice stop retries).
+# acemusic/lm/contract.py (add_style, replace_cot_field), acemusic/reference.py (voice_lyrics),
+# acemusic/options.py (score_metas) and acemusic/lm/stages.py (plan_following_score, voice retries).
 # Add the reference to ComfyUI's Flash chat and music prefix on a private CLIP.
 """Bridge the missing reference inputs of ComfyUI's Flash encoder."""
 import copy
 import inspect
 import logging
+import math
 import re
+
+import yaml
 
 from .passage import FRAME_RATE
 
@@ -41,7 +44,7 @@ def check_clip(clip):
             raise RuntimeError(INCOMPATIBLE)
         # Bind the actual positional calls. Parameter names and extra optional
         # arguments may change without breaking this integration.
-        for method, count in ((encoder._plan, 1), (encoder._run_stage, 6),
+        for method, count in ((encoder._plan, 1), (encoder._abc, 4), (encoder._run_stage, 6),
                               (encoder.lm.generate_stage, 9), (encoder.lm.step, 5),
                               (encoder.encode_token_weights, 1)):
             inspect.signature(method).bind(*([None] * count))
@@ -85,6 +88,98 @@ def style_prompt(tokenize, chat, codes, mode):
     return chat
 
 
+def score_metas(abc):
+    """Read ABC headers in the units and spelling used by the Flash plan."""
+    # The first K: ends the tune header, even when its mode is unsupported.
+    # If K: is missing, stop at the first line of music.
+    header = []
+    for line in abc.splitlines():
+        if not line.strip() or line.startswith("%"):
+            continue
+        if not re.match(r"[A-Za-z+]:", line):
+            break
+        header.append(line)
+        if line.startswith("K:"):
+            break
+    abc = "\n".join(header)
+    metas = {}
+    key = re.search(r"^K:[ \t]*([A-G])([#b]?)[ \t]*(m|min|minor|maj|major)?\s*$", abc, re.M)
+    if key:
+        mode = "minor" if key[3] in ("m", "min", "minor") else "major"
+        metas["keyscale"] = f"{key[1]}{key[2].replace('b', '♭')} {mode}"
+    metre = re.search(r"^M:[ \t]*([1-9]\d*)/[1-9]\d*\s*$", abc, re.M)
+    if metre:
+        metas["timesignature"] = metre[1]
+    tempo = re.search(r"^Q:[ \t]*(?:([1-9]\d*)/([1-9]\d*)[ \t]*=[ \t]*)?(\d+(?:\.\d+)?)\s*$", abc, re.M)
+    if tempo:
+        try:
+            bpm = float(tempo[3]) * (4 * int(tempo[1]) / int(tempo[2]) if tempo[1] else 1)
+        except (OverflowError, ValueError):
+            return metas  # The note value cannot be represented.
+        bpm = int(bpm) if bpm.is_integer() else round(bpm, 1)
+        if math.isfinite(bpm) and bpm > 0:
+            metas["bpm"] = bpm
+    return metas
+
+
+def block_plan(plan):
+    # Flash inserts a top-level duration line. A flow mapping must be expanded
+    # before that edit, or the new field would fall outside the closing brace.
+    body = plan.strip().removeprefix("<think>").removesuffix("</think>").strip()
+    try:
+        node = yaml.compose(body, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return plan  # Let Flash replace duration before validating the supplied text.
+    if not isinstance(node, yaml.MappingNode) or not node.flow_style:
+        return plan
+    fields = yaml.safe_load(body)
+    return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True) if fields else "<think></think>"
+
+
+def replace_cot_field(body, key, value):
+    # Use YAML spans so a wrapped caption, even one containing "bpm:", stays intact.
+    node = yaml.compose(body, Loader=yaml.SafeLoader)
+    matches = [(k, v) for k, v in node.value if k.value == key]
+    if len(matches) > 1 or node.flow_style:
+        # ComfyUI accepts duplicates with the last value winning. Rebuild the
+        # mapping when a single field edit would leave conflicting values.
+        fields = yaml.safe_load(body)
+        fields[key] = value
+        return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True).rstrip("\n")
+    if not matches:
+        return body + f"\n{key}: {value}"
+    name, field = matches[0]
+    begin, finish = name.start_mark.index, field.end_mark.index
+    line_break = "\n" if body[begin:finish].endswith("\n") else ""
+    return body[:begin] + f"{key}: {value}{line_break}" + body[finish:]
+
+
+def plan_following_score(plan, score, supplied, meta=None):
+    """Keep the music prefix and DiT metadata in sync, respecting supplied fields."""
+    # Parse exactly the text accepted by Flash, including plans without an opening tag.
+    body = plan.removeprefix("<think>").removesuffix("</think>").strip()
+    if meta is None:
+        meta = yaml.safe_load(body)
+    if not isinstance(meta, dict):
+        return plan, meta
+    given = {k for k, v in meta.items() if v not in (None, "", "N/A")} if supplied.strip() else set()
+    changes = {k: v for k, v in score_metas(score).items() if k not in given and str(meta.get(k)) != str(v)}
+    if not changes:
+        return plan, meta
+    updated = body
+    try:
+        for key, value in changes.items():
+            updated = replace_cot_field(updated, key, value)
+        parsed = yaml.safe_load(updated)
+    except yaml.YAMLError:
+        # A span edit can invalidate an anchor or a document boundary. Keep
+        # both consumers on the plan that already passed Flash's validation.
+        return plan, meta
+    if not isinstance(parsed, dict) or any(str(parsed.get(k)) != str(v) for k, v in changes.items()):
+        return plan, meta
+    return plan.replace(body, updated, 1), meta | changes
+
+
 def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     import torch
 
@@ -103,13 +198,16 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     n = len(codes)
     tokenize = clip.tokenizer.tokenize_with_weights
     encode = encoder.encode_token_weights
+    generate = encoder.generate
 
     def with_reference(text, return_word_ids=False, lyrics="", duration=30.0, **kwargs):
         words = prompt_lyrics(text, lyrics, voice_lyrics, ranges)
         tokens = tokenize(text, return_word_ids, lyrics=words, duration=duration, **kwargs)
-        required = {"chat", "lyrics", "duration", "tokenizer", "sampling", "loop_depth"}
+        required = {"chat", "lyrics", "duration", "tokenizer", "sampling", "loop_depth", "plan", "abc", "use_abc"}
         if not isinstance(tokens, dict) or not required <= tokens.keys() or not isinstance(tokens["chat"], str):
             raise RuntimeError(f"{INCOMPATIBLE} Unexpected tokenizer result.")
+        if tokens["plan"]:
+            tokens["plan"] = block_plan(tokens["plan"])
         tokens["lyrics"] = lyrics  # Only the LM sees the transcript. The DiT sings the new words.
         if "style" in refs:
             tokens["chat"] = style_prompt(tokenize, tokens["chat"], refs["style"][1], style_mode)
@@ -163,11 +261,45 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
         encoder._plan = with_duration
         encoder._run_stage = with_voice
 
+    def generate_abc(tokens, *args, **kwargs):
+        # Leave the token limit, sampling and incomplete-bar handling to Generate ABC.
+        ids = generate(tokens, *args, **kwargs)
+        if not tokens["use_abc"]:
+            return ids
+        codec = tokens["tokenizer"].lm
+        text = codec.decode(ids, skip_special_tokens=False)
+        # Match Generate ABC's full boundary so a caption can contain an <abc> line.
+        body, boundary, score = text.partition("</think>\n<abc>\n")
+        if not boundary:
+            return ids
+        plan = body + "</think>"
+        followed, _ = plan_following_score(plan, score.removesuffix("</abc>"), tokens["plan"])
+        if followed == plan:
+            return ids
+        return codec.encode(followed + "\n<abc>\n" + score, add_special_tokens=False).ids
+
+    encoder.generate = generate_abc
+
+    def encode_with_score(tokens):
+        # Flash builds its music prefix immediately after _plan. Resolve both stages
+        # first, then let a request-local view reuse them, even for an empty score.
+        text, meta = encoder._plan(tokens)
+        score = tokens["abc"]
+        if not score.strip():
+            score = encoder._abc(tokens, text, 8192)
+        followed = plan_following_score(text, score, tokens["plan"], meta)
+        music = private_view(original)
+        music.execution_device = encoder.execution_device
+        music._run_stage = encoder._run_stage
+        music._plan = lambda _: followed
+        music._abc = lambda *_: score
+        return music.encode_token_weights(tokens)
+
     def with_codes(tokens):
         request = tokens.copy()
         if request.pop(PREFIX, None) is not prefix:
             raise RuntimeError(f"{INCOMPATIBLE} Missing reference prompt.")
-        encoded = encode(request)
+        encoded = encode_with_score(request) if request["use_abc"] else encode(request)
         if len(encoded) != 3 or not isinstance(encoded[2], dict):
             raise RuntimeError(f"{INCOMPATIBLE} Expected Flash conditioning and audio_codes.")
         cond, pooled, extra = encoded

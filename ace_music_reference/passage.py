@@ -1,6 +1,8 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash, acemusic/reference.py.
 # Apache-2.0 (see ../LICENSES/Apache-2.0.txt).
 # Adapted for manual lyrics, ComfyUI AUDIO and explicit end times.
+import math
+
 import numpy as np
 
 SAMPLE_RATE = 48000
@@ -10,7 +12,7 @@ SECONDS = 20
 SHORTEST = 3
 SILENCE_FRAMES = 26  # one second, in the pairs of frames the DiT works on
 FADE = SAMPLE_RATE // 50
-# Levels are measured every 10 ms. A pause is 0.3 s at least 25 dB below the loud passages.
+# Measure levels every 10 ms.
 HOP = SAMPLE_RATE // 100
 PAUSE = 30
 ROOM = 8  # for the last sound to die away
@@ -23,12 +25,37 @@ def levels(audio) -> np.ndarray:
     return 10 * np.log10(power + 1e-12)
 
 
+def activity(level):
+    return level > max(np.percentile(level, 90) - QUIET_DB, -60)
+
+
+def manual_voice_pairs(wave, start, end):
+    # Sample rounding can admit a pair past the requested end. Allow one
+    # floating-point step for an exact boundary like 1.1 + 3.04.
+    limit = math.nextafter(end, math.inf) - start
+    pairs = int(limit * FRAME_RATE / 2)
+    # Work back from the requested end, including the last partial frame pair.
+    # Variance is the mean square after removing each channel's DC offset.
+    channels, samples = wave.shape
+    frames = wave[:, samples % HOP:].reshape(channels, -1, HOP)
+    power = frames.var(axis=2).max(axis=0)
+    level = 10 * np.log10(np.maximum(power, 1e-20))
+    # A short phrase can set the reference level without a single loud click dominating it.
+    threshold = min(-70, np.percentile(level, 99) - 45)
+    tail = int(np.argmax(level[::-1] > threshold))
+    if tail >= PAUSE:
+        last = (samples - tail * HOP) / SAMPLE_RATE
+        minimum = (SHORTEST * FRAME_RATE + 1) // 2
+        pairs = min(pairs, max(minimum, round((last + ROOM / 100) * FRAME_RATE / 2)))
+    return pairs
+
+
 def window(audio, kind: str, start: float | None = None) -> tuple[int, int]:
     """Return sample offsets for automatic or start-only reference selection."""
     if len(audio) < SHORTEST * SAMPLE_RATE:
         raise ValueError(f"A reference needs at least {SHORTEST} seconds of audio")
     level = levels(audio)
-    active = level > max(np.percentile(level, 90) - QUIET_DB, -60)
+    active = activity(level)
     if not active.any():
         raise ValueError("No voice was found in this song" if kind == "voice" else "This song is silent")
     longest, shortest = SECONDS * 100, SHORTEST * 100
@@ -95,17 +122,23 @@ def select(audio, kind, start, end):
         if not (0 <= start and SHORTEST <= round(end - start, 2) <= SECONDS and end <= wave.shape[-1] / rate):
             raise ValueError(f"Specify a {SHORTEST}–{SECONDS} second {kind} range within the recording")
         wave = wave[:, round(start * rate):round(end * rate)]
-    if rate != SAMPLE_RATE:
-        wave = torchaudio.functional.resample(wave, rate, SAMPLE_RATE)
-    data = wave.expand(2, -1).T.numpy()
+    sampled = wave if rate == SAMPLE_RATE else torchaudio.functional.resample(wave, rate, SAMPLE_RATE)
+    data = sampled.expand(2, -1).T.numpy()
     if end == -1:
         begin, stop = window(data, kind, None if start == -1 else start)
     else:
         begin = 0
-        stop = len(data) - len(data) % (2 * SAMPLES_PER_FRAME)
+        pair = 2 * SAMPLES_PER_FRAME
+        pairs = len(data) // pair
+        if kind == "voice":
+            pairs = min(pairs, manual_voice_pairs(sampled.numpy(), start, end))
+        stop = pairs * pair
     selected = clip(data, begin, stop)
     if not np.isfinite(selected).all() or np.abs(selected).max() < 1e-3:
         raise ValueError(f"Invalid or silent {kind} recording")
     # Report source times after frame alignment, excluding the appended silence.
     offset = 0 if end == -1 else start
-    return torch.from_numpy(selected.T.copy()), offset + begin / SAMPLE_RATE, offset + stop / SAMPLE_RATE
+    last = offset + stop / SAMPLE_RATE
+    if kind == "voice" and end != -1:
+        last = min(last, end)
+    return torch.from_numpy(selected.T.copy()), offset + begin / SAMPLE_RATE, last
