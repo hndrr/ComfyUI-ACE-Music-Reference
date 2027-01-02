@@ -1,4 +1,4 @@
-Use a vocal stem, a style recording, or both with the official [ACE Music](https://acemusic.ai) Flash nodes.
+Use a vocal stem, a style recording, or both with the built-in [ACE Music](https://acemusic.ai) Flash nodes.
 
 ## Connect
 
