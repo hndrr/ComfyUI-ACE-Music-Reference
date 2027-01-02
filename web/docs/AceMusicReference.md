@@ -3,41 +3,38 @@ Generate a song with [ACE Music](https://acemusic.ai) using a voice, a musical s
 ## Connect the inputs
 
 1. Select ACE Music v1 Flash in **Load Checkpoint**.
-2. Connect MODEL, CLIP and VAE to this node.
+2. Connect `MODEL`, `CLIP`, and `VAE` to this node.
 3. Add **Load Audio** for each reference.
 
-Connect one or both inputs.
+Connect one or both inputs:
 
 - `voice_audio` — isolated vocals
 - `style_audio` — backing track or full mix
 
 ## Text fields
 
-Fill these in from top to bottom.
+Fill these in from top to bottom:
 
-1. **caption**\
-   Describe the genre, instruments and mood.
+1. **caption** — Describe the genre, instruments, and mood.
+2. **lyrics** — Write the words for the new song.
+3. **voice_lyrics** — Enter the exact words in the vocal clip.
 
-2. **lyrics**\
-   Write the words for the new song.
+- For a voice reference, fill in both lyric fields.
+- For a style-only instrumental, leave both blank.
 
-3. **voice_lyrics**\
-   Enter the exact words in the vocal clip.
+### Acceptable use notice
 
-For a voice reference, fill in both lyric fields.
+The [ACE Music v1 Flash Acceptable Use Policy (Exhibit A, item 2)](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE#L236) prohibits:
 
-The [ACE Music v1 Flash Acceptable Use Policy (Exhibit A, item 2)](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE#L236) prohibits imitating a real, identifiable singer’s or artist’s voice, name or likeness without their prior consent. For minors, consent must come from a parent or guardian. For deceased artists, it must come from the rights holder.
-
-The policy also prohibits presenting generated content as a real person’s work or performance if they did not make it.
-
-For a style-only instrumental, leave both blank.
+- Imitating a real, identifiable singer’s or artist’s voice, name, or likeness without their prior consent (parent/guardian consent for minors; rights holder consent for deceased artists).
+- Presenting generated content as a real person’s work or performance if they did not make it.
 
 ## Select 3–20 seconds
 
 - Vocals — `voice_start` and `voice_end`
 - Style — `style_start` and `style_end`
 
-Times are in seconds from the start of each file.
+Times are in seconds from the start of each file:
 
 - **1 → 9** selects eight seconds.
 - **6 → -1** starts at six seconds and finds the end automatically.
@@ -57,16 +54,21 @@ Set both times to match the words in `voice_lyrics`.
 - Keep `seed` fixed to compare references.
 
 1. Connect **song** to **samples** on **VAE Decode Audio**.
-2. Connect the same checkpoint’s VAE to the decoder.
-3. Send AUDIO to **Save Audio (Advanced)**.
+2. Connect the same checkpoint’s `VAE` to the decoder.
+3. Send `AUDIO` to **Save Audio (Advanced)**.
 
 The saved song starts after the reference clip.
 
 ## Check the reference ranges
 
-Connect `reference_ranges` to **Preview as Text**.\
-Each line shows the start and end in seconds from the beginning of the source file.\
+Connect `reference_ranges` to **Preview as Text**.
+
+Each line shows the start and end in seconds from the beginning of the source file.
+
 The node aligns the passage length to 0.08-second increments and excludes any silence it adds.
 
-To check an automatic selection before generation, leave `voice_lyrics` blank with `voice_audio` connected.\
-Run once, transcribe the `voice` range shown in the error message and run again.
+To check an automatic selection before generation:
+
+1. Leave `voice_lyrics` blank with `voice_audio` connected.
+2. Run once and check the `voice` range in the error message.
+3. Transcribe that range and run again.
