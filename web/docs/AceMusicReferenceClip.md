@@ -49,3 +49,8 @@ For separate scoring:
 - Avoid handwritten ABC and scores made with the original `CLIP`, even if the node accepts them.
 
 Send Generate Music conditioning to **ACE Music Flash Reference Latent** and **KSampler**.
+
+With a voice reference, a stop token in the first second of new music triggers up to five retries.
+Each retry increments only the music seed by one.
+If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
+Changing the seed by just 1 reuses five of the six music seeds.

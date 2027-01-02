@@ -163,6 +163,31 @@ class FlashCPU(unittest.TestCase):
         self.assertEqual(cond[0][1]["audio_codes"].shape[1], round(seconds * 25))
         self.assertEqual(seconds, 4.12)
 
+    def test_voice_retries_only_music(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+        self.lm.calls.clear()
+        # The 3-token stop observed with a voice clip, then empty and near-threshold stops.
+        with patch.object(fixture.flash.FlashLM, "generate_stage", side_effect=[[1] * 3, [], [2] * 24, [4] * 25]):
+            cond, _ = Music.execute(ref, "caption", "new lyrics", 8, 2**64 - 2, use_abc=True, music_top_k=3)
+        music = [call for call in self.lm.calls if call[0] == "music"]
+        self.assertEqual([call[2] for call in music], [2**64 - 1, 0, 1, 2])
+        self.assertEqual([call[0] for call in self.lm.calls].count("abc"), 1)
+        for call in music[1:]:
+            self.assertEqual(call[1], music[0][1])  # Same prompt, score and voice IDs.
+            self.assertEqual(call[3:], music[0][3:])
+        extra = cond[0][1]
+        self.assertEqual(extra["audio_codes"][0, len(extra["ace_music_reference"]):].tolist(), [4] * 25)
+
+    def test_voice_retry_limit(self):
+        with (patch.object(fixture.flash.FlashLM, "generate_stage", return_value=[1] * 3) as music,
+              patch.object(nodes.KSampler, "sample") as sample,
+              self.assertRaisesRegex(RuntimeError, "6 consecutive seeds.*seed at least 6 away.*voice passage")):
+            pack.AceMusicReference().generate(
+                self.model, self.clip, self.vae, "caption", "new lyrics", 8, 7, **self.settings(style=False)
+            )
+        self.assertEqual([call.args[3] for call in music.call_args_list], [8, 9, 10, 11, 12, 13])
+        sample.assert_not_called()
+
     def test_song_limit_and_early_stop(self):
         # Model the longest input without generating 15,000 tokens in a unit test.
         for voice in (True, False):
@@ -173,7 +198,9 @@ class FlashCPU(unittest.TestCase):
             ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **settings)
             for duration, early in ((570, False), (579, False), (600, False), (600, True)):
                 with self.subTest(voice=voice, duration=duration, early=early):
-                    frames = 3 if early else duration * 25
+                    frames = duration * 25
+                    if early:
+                        frames = 25 if voice else 3
                     with patch.object(self.lm, "generate_stage", return_value=[3] * frames) as generate:
                         cond, seconds = Music.execute(
                             ref,
@@ -183,6 +210,7 @@ class FlashCPU(unittest.TestCase):
                             7,
                             plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"},
                         )
+                    generate.assert_called_once()
                     ids, limit, stage = generate.call_args.args[:3]
                     self.assertEqual((limit, stage), (duration * 25, "music"))
                     planned = min(duration + 526 / 25, 600) if voice else duration
@@ -210,7 +238,7 @@ class FlashCPU(unittest.TestCase):
         # Let the official LM enforce its actual limit, including the appended voice IDs.
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
         options = dict(plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"})
-        with patch.object(self.lm, "generate_stage", return_value=[1]) as stage:
+        with patch.object(self.lm, "generate_stage", return_value=[1] * 25) as stage:
             Music.execute(ref, "caption", "words", 600, 7, abc="z", **options)
         space = table - len(stage.call_args.args[0])
         # Skip quadratic attention for this near-full prefix. The real generate_stage
@@ -459,9 +487,9 @@ class FlashCPU(unittest.TestCase):
         self.assertIsNot(ref.cond_stage_model, base.cond_stage_model)
         with self.assertRaisesRegex(ValueError, "original checkpoint"):
             pack.AceMusicReferenceClip().prepare(ref, self.vae, **self.settings())
-        with patch.object(self.lm, "generate_stage", side_effect=RuntimeError("injected error")):
+        with patch.object(fixture.flash.FlashLM, "generate_stage", side_effect=[[1], RuntimeError("injected error")]):
             with self.assertRaisesRegex(RuntimeError, "injected error"):
-                Music.execute(ref, "caption", "new", 0.12, 8)
+                Music.execute(ref, "caption", "new", 8, 8)
         with patch.object(ref.cond_stage_model, "_run_stage", return_value=[1]):
             with self.assertRaisesRegex(RuntimeError, "skipped"):
                 Music.execute(

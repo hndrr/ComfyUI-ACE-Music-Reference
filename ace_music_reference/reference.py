@@ -1,14 +1,17 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
-# acemusic/lm/contract.py (add_style) and acemusic/reference.py (voice_lyrics).
+# acemusic/lm/contract.py (add_style), acemusic/reference.py (voice_lyrics),
+# and acemusic/lm/stages.py (early voice stop retries).
 # Add the reference to ComfyUI's Flash chat and music prefix on a private CLIP.
 """Bridge the missing reference inputs of ComfyUI's Flash encoder."""
 import copy
 import inspect
+import logging
 import re
 
 from .passage import FRAME_RATE
 
 MAX_SONG_FRAMES = 600 * FRAME_RATE
+VOICE_RETRIES = 5
 PREFIX = "ace_music_reference"
 INCOMPATIBLE = "Incompatible ACE Music Flash API. Check the ComfyUI version (tested with v0.50.0)."
 
@@ -129,9 +132,24 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
 
             def continue_voice(ids, limit, stage, seed, device, dtype, *options, **kwargs):
                 tokens["ace_voice_used"] = True
-                # Continue the raw voice IDs with the original node's precision.
-                return encoder.lm.generate_stage(ids + voice_ids, limit, stage, seed, device,
-                                                 torch.bfloat16, *options, **kwargs)
+                prompt = ids + voice_ids
+                # FlashLM omits the stop reason. Only a stop token can end generation
+                # before both the requested length and the end of the position table.
+                available = encoder.lm.initial_state.num_embeddings - len(prompt)
+                minimum = min(FRAME_RATE, limit, available)
+                for retry in range(VOICE_RETRIES + 1):
+                    if retry:
+                        logging.info("ACE Music stopped after the voice clip. Retrying music tokens (%d/%d).",
+                                     retry, VOICE_RETRIES)
+                    song = encoder.lm.generate_stage(prompt, limit, stage, (seed + retry) % (2**64), device,
+                                                     torch.bfloat16, *options, **kwargs)
+                    if len(song) >= minimum:
+                        return song
+                raise RuntimeError(
+                    f"ACE Music stopped right after the voice clip with {VOICE_RETRIES + 1} consecutive seeds. "
+                    f"Try a seed at least {VOICE_RETRIES + 1} away to avoid overlap, "
+                    "or select a different voice passage."
+                )
 
             # Let the installed _run_stage encode the text and choose seed and
             # sampling options. Scope the LM override to this request only.
