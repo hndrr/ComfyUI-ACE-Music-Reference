@@ -208,6 +208,7 @@ The original node runs the same reference steps internally.
 
 - **LoRA and cache checks**
   - The tokenizer checks that the temporary bypass LoRA is active immediately before `step` and just after converting each recording.
+  - It also verifies that all 150 adapters ran for each recording. If any were skipped, it stops and reports the affected reference and how many adapters ran.
   - If cache allocation fully evicts `CLIP`, the tokenizer reloads `CLIP` once. Immediately after the reload, it checks ComfyUI’s `loaded_models()` and the cache patcher’s `loaded_size()` to confirm the cache stayed loaded.
   - If the LoRA or cache is lost, encoding stops.
 

@@ -220,6 +220,15 @@ class TokenizerTests(unittest.TestCase):
             "comfy.utils", "comfy.weight_adapter", "comfy.weight_adapter.lora", "ace_ref_test.ace_music_reference.ms2",
         )}
         modules["folder_paths"] = SimpleNamespace(models_dir=models)
+
+        class StubLoRA:
+            def __init__(self, loaded_keys, weights):
+                pass
+
+            def h(self, x, base_out):
+                return 0
+
+        modules["comfy.weight_adapter.lora"].LoRAAdapter = StubLoRA
         spec = importlib.util.spec_from_file_location("ace_ref_test.ace_music_reference.tokenizer", PACK / "ace_music_reference" / "tokenizer.py")
         self.tokenizer = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, modules):
@@ -242,7 +251,7 @@ class TokenizerTests(unittest.TestCase):
         manager = tokenizer.BypassInjectionManager.return_value
         manager.get_hook_count.return_value = 150
         weights = {f"{i}/{key}": object() for i in range(150) for key in ("A", "B")}
-        for failure in ("inject", "tokenize", None):
+        for failure in ("inject", "tokenize", "skipped", None):
             with self.subTest(failure=failure):
                 tokenizer.load_torch_file.side_effect = [{"subspace": np.zeros((1, 1))}, weights, {}]
                 clip = Mock()
@@ -251,13 +260,22 @@ class TokenizerTests(unittest.TestCase):
                 adapted.patcher.is_injected = False
                 layers = clip.cond_stage_model.layers = [SimpleNamespace(forward=object()) for _ in range(150)]
                 original = [layer.forward for layer in layers]
+                adapters = []
+                manager.add_adapter.side_effect = lambda name, adapter: adapters.append(adapter)
 
                 def inject():
                     for index, layer in enumerate(adapted.cond_stage_model.layers):
                         if index == 80 and failure == "inject":
                             raise MemoryError("partial injection")
-                        layer.forward = object()
+                        layer.forward = adapters[index].h
                     adapted.patcher.is_injected = True
+
+                def tokenize(*args):
+                    if failure == "tokenize":
+                        raise RuntimeError("tokenization")
+                    active = layers[:-1] if failure == "skipped" else layers
+                    for layer in active:
+                        layer.forward(None, None)
 
                 def eject(patcher):
                     self.assertIs(patcher, adapted.patcher)
@@ -267,10 +285,14 @@ class TokenizerTests(unittest.TestCase):
                 adapted.load_model.side_effect = inject
                 manager.create_injections.return_value = [SimpleNamespace(eject=eject)]
                 clip.load_model.side_effect = lambda: self.assertEqual([layer.forward for layer in layers], original)
-                tokenizer.tokenize = Mock(side_effect=RuntimeError("tokenization") if failure == "tokenize" else None)
+                tokenizer.tokenize = Mock(side_effect=tokenize)
                 args = clip, Mock(), {"voice": (MagicMock(), "words")}
-                if failure:
-                    with self.assertRaises(MemoryError if failure == "inject" else RuntimeError):
+                if failure == "inject":
+                    with self.assertRaisesRegex(MemoryError, "partial injection"):
+                        tokenizer.encode_references(*args)
+                elif failure:
+                    message = "tokenization" if failure == "tokenize" else "149 of 150 LoRA adapters"
+                    with self.assertRaisesRegex(RuntimeError, message):
                         tokenizer.encode_references(*args)
                 else:
                     self.assertIn("voice", tokenizer.encode_references(*args))
