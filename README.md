@@ -8,13 +8,11 @@ Use a vocal stem for the voice and a backing track for the style.
 
 You can use either input on its own or select a different passage from each.
 
-[3-node workflow](example_workflows/voice-style-3node.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
+[3-node workflow](example_workflows/voice-style-3node.json) · [Installation](#installation) · [Models](#models)
 
 ![Reference CLIP to Generate Music, Reference Latent, KSampler and Trim Reference](example_workflows/voice-style-3node.jpg)
 
 ## Installation
-
-If you already installed the original node, update this repository and restart ComfyUI to see the three new nodes.
 
 From the folder containing ComfyUI’s `main.py`, run:
 
@@ -177,21 +175,6 @@ The KSampler seed stays the same.
 Reaching the requested duration or the context limit does not trigger a retry.
 If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
 Changing the seed by just 1 reuses five of the six music seeds.
-
-### Existing workflows
-
-[voice-style.json](example_workflows/voice-style.json) and the original [Voice & Style Reference](web/docs/AceMusicReference.md) node still work with their saved inputs and outputs.
-
-The original node runs the same reference steps internally.
-
-<details>
-<summary>Original workflow and Node Info</summary>
-
-![Original single-node workflow](docs/images/workflow.png)
-
-![Voice & Style Reference help with the ACE Music link, voice consent rules and attribution warning](docs/images/node-info.en.png)
-
-</details>
 
 ## Integration and tests
 

@@ -8,13 +8,11 @@ ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調�
 
 片方だけでも使えます。
 
-[3ノード構成のワークフロー](example_workflows/voice-style-3node.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来の単体ノード版](example_workflows/voice-style.json)
+[3ノード構成のワークフロー](example_workflows/voice-style-3node.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置)
 
 ![参照付き CLIP を Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/voice-style-3node.jpg)
 
 ## インストール
-
-従来のノードを導入済みの場合は、このリポジトリを更新して ComfyUI を再起動すると新しい3ノードが使えます。
 
 ComfyUI の `main.py` があるフォルダーで実行します。
 
@@ -172,21 +170,6 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
 指定した長さやモデルのトークン上限に達した場合は再試行しません。
 全6回が早期終了したら、元の値から6以上離れた seed を選ぶか、歌声の参照区間を変えてください。
 seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の seed を使います。
-
-### 保存済みワークフロー
-
-従来の [voice-style.json](example_workflows/voice-style.json) と [Voice & Style Reference](web/docs/AceMusicReference/ja.md) は、保存済みの入出力のまま使えます。
-
-従来ノードも内部で同じ参照処理を呼びます。
-
-<details>
-<summary>従来のワークフローとノード情報を見る</summary>
-
-![従来の単体ノードを使ったワークフロー](docs/images/workflow.png)
-
-![Voice & Style Reference のノード情報。ACE Music 公式リンク、声の使用に必要な同意と生成物の誤表示に関する注意](docs/images/node-info.ja.png)
-
-</details>
 
 ## 内部の接続とテスト
 
