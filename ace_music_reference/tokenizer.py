@@ -24,6 +24,13 @@ import folder_paths
 from .ms2 import LatentEncoder
 
 
+class _TokenizerLoRA(LoRAAdapter):
+    def h(self, x, base_out):
+        delta = super().h(x, base_out)
+        self.applied = True
+        return delta
+
+
 def _require_lora(clip):
     if not clip.patcher.is_injected:
         raise RuntimeError("ACE audio tokenizer LoRA is not active. Free memory and retry reference encoding.")
@@ -69,11 +76,13 @@ def encode_references(clip, vae, clips):
     if adapted is clip or adapted.patcher is clip.patcher:
         raise RuntimeError("Incompatible ComfyUI CLIP clone: expected a separate tokenizer LoRA patcher")
     manager = BypassInjectionManager()
+    adapters = []
     weights = load_torch_file(str(lora_path))
     for key, down in weights.items():
         if key.endswith("/A"):
             up = weights[key[:-1] + "B"]
-            adapter = LoRAAdapter(set(), (up, down, 64, None, None, None))
+            adapter = _TokenizerLoRA(set(), (up, down, 64, None, None, None))
+            adapters.append(adapter)
             manager.add_adapter("lm.layers." + key[:-2].replace("/", "."), adapter)
     injections = manager.create_injections(adapted.cond_stage_model)
     if manager.get_hook_count() != 150 or len(weights) != 300:
@@ -88,8 +97,18 @@ def encode_references(clip, vae, clips):
         _require_lora(adapted)
         _invalidate_combined_weights(manager)
         for kind, (latent, leveled) in latents.items():
+            # A combined projection can skip injected hooks. Shared layers run
+            # twice, so count distinct adapters separately for each reference.
+            for adapter in adapters:
+                adapter.applied = False
             tokens = tokenize(adapted, projector, leveled.to(device), clips[kind][1])
             _require_lora(adapted)
+            applied = sum(adapter.applied for adapter in adapters)
+            if applied != len(adapters):
+                raise RuntimeError(
+                    f"ACE audio tokenizer ran {applied} of {len(adapters)} LoRA adapters for the {kind} reference. "
+                    "Check the ComfyUI version."
+                )
             result[kind] = (latent, tokens)
     finally:
         # The clone shares CLIP's layers. A partial injection leaves is_injected false.

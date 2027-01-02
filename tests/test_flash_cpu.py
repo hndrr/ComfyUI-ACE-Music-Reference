@@ -235,7 +235,9 @@ class FlashCPU(unittest.TestCase):
 
         def project(x):
             nonlocal combined
-            if any(m._v_signature is None for m in group.linears):
+            missing = [m._v_signature is None for m in group.linears]
+            self.assertIn(sum(missing), (0, len(missing)))
+            if any(missing):
                 combined = not any(m.comfy_force_forward for m in group.linears)
                 for m in group.linears:
                     m._v_signature = object()
@@ -255,6 +257,7 @@ class FlashCPU(unittest.TestCase):
 
         def check_restored():
             self.assertFalse(combined)
+            self.assertTrue(all(m._v_signature is None for m in group.linears))
             plain, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
             self.assertTrue(combined)
             self.assertTrue(torch.equal(plain[0][1]["audio_codes"], original[0][1]["audio_codes"]))
@@ -270,6 +273,34 @@ class FlashCPU(unittest.TestCase):
                 with patch.object(tokenizer.LoRAAdapter, "h", side_effect=error), self.assertRaises(error):
                     prepare(self.clip, self.vae, **self.settings(style=False))
                 check_restored()
+
+        # The group is still warm, but a renamed attribute hides it from invalidation.
+        for layer in group.linears:
+            self.enterContext(patch.object(layer, "_combined_linear", None))
+        layers = [m for m in self.lm.layers.modules() if isinstance(m, torch.nn.Linear)]
+        forwards = [m.forward for m in layers]
+        with self.assertRaisesRegex(RuntimeError, "147 of 150 LoRA adapters.*voice"):
+            prepare(self.clip, self.vae, **self.settings())
+        self.assertIn(self.clip.patcher, tokenizer.mm.loaded_models())
+        self.assertEqual([m.forward for m in layers], forwards)
+        plain, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
+        self.assertTrue(torch.equal(plain[0][1]["audio_codes"], original[0][1]["audio_codes"]))
+
+    def test_lora_execution_is_checked_per_reference(self):
+        tokenizer = pack.ace_music_reference.tokenizer
+        tokenize = tokenizer.tokenize
+        group = self.lm.layers[0].self_attn.combined_qkv
+
+        def skip_style_qkv(clip, projector, latent, words):
+            if words:
+                return tokenize(clip, projector, latent, words)
+            weight = torch.cat([m.weight for m in group.linears])
+            with patch.object(group, "forward", lambda x: torch.nn.functional.linear(x, weight.to(x))):
+                return tokenize(clip, projector, latent, words)
+
+        with patch.object(tokenizer, "tokenize", skip_style_qkv):
+            with self.assertRaisesRegex(RuntimeError, "147 of 150 LoRA adapters.*style"):
+                pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
 
     def test_clip_eviction_during_cache_load(self):
         from comfy import model_management as mm
