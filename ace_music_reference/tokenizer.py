@@ -6,9 +6,7 @@
 # ACE Music follows the prompt format of HoppouAI's LM Audio Tokenizer (flash_tokenize.py).
 # This node handles a single window per clip. See ../LICENSES/LM-Audio-Tokenizer/NOTICE.
 #
-# The shared-layer loop comes from FlashLM.step in Comfy-Org/ComfyUI v0.50.0
-# (comfy/text_encoders/ace_music_flash.py, GPL-3.0, see ../LICENSE).
-# Modified on 2027-01-01 to return all audio rows in one pass.
+# Call the installed ComfyUI FlashLM.step API for the shared layers.
 """Turn a short vocal or style recording into ACE Flash music tokens on ComfyUI's CLIP."""
 from pathlib import Path
 
@@ -17,16 +15,18 @@ from torch.nn import functional as F
 
 import comfy.model_management as mm
 import comfy.model_prefetch as prefetch
-import comfy.ops
-from comfy.ldm.modules.attention import optimized_attention_for_device
 from comfy.text_encoders.ace_music_flash import INSTRUCTION, MUSIC_START, VOCAB
-from comfy.text_encoders.llama import rope_matrix
 from comfy.utils import load_torch_file
 from comfy.weight_adapter import BypassInjectionManager
 from comfy.weight_adapter.lora import LoRAAdapter
 import folder_paths
 
 from .ms2 import LatentEncoder
+
+
+def _require_lora(clip):
+    if not clip.patcher.is_injected:
+        raise RuntimeError("ACE audio tokenizer LoRA is not active. Free memory and retry reference encoding.")
 
 
 def encode_references(clip, vae, clips):
@@ -54,6 +54,8 @@ def encode_references(clip, vae, clips):
     # Keep the checkpoint's ConvRot INT8 weights intact. Bypass adapters add the
     # low-rank response after each linear operation during tokenization only.
     adapted = clip.clone()
+    if adapted is clip or adapted.patcher is clip.patcher:
+        raise RuntimeError("Incompatible ComfyUI CLIP clone: expected a separate tokenizer LoRA patcher")
     manager = BypassInjectionManager()
     weights = load_torch_file(str(lora_path))
     for key, down in weights.items():
@@ -71,10 +73,10 @@ def encode_references(clip, vae, clips):
     result = {}
     try:
         adapted.load_model()
-        if not adapted.patcher.is_injected:
-            raise RuntimeError("ComfyUI could not activate the ACE audio tokenizer LoRA")
+        _require_lora(adapted)
         for kind, (latent, leveled) in latents.items():
             tokens = tokenize(adapted, projector, leveled.to(device), clips[kind][1])
+            _require_lora(adapted)
             result[kind] = (latent, tokens)
     finally:
         # The clone shares CLIP's layers. A partial injection leaves is_injected false.
@@ -82,6 +84,71 @@ def encode_references(clip, vae, clips):
             injection.eject(adapted.patcher)
         clip.load_model()
     return result
+
+
+def _audio_rows(clip, embeddings, frames):
+    """Run a single Flash prefill on projected audio, retaining all answer rows."""
+    from contextlib import ExitStack
+
+    from comfy.model_state import ModelState
+    from comfy.text_encoders.llama import KVCacheModel, rope_matrix
+    from comfy.text_encoders.qwen35 import Qwen35
+
+    from .reference import private_view
+
+    lm = clip.cond_stage_model.lm
+    device, dtype = embeddings.device, embeddings.dtype
+    length = embeddings.shape[1]
+    if length > lm.initial_state.num_embeddings:
+        raise ValueError("ACE reference exceeds the Flash position table. Shorten the vocal transcript.")
+    if len(lm.layers) != 24:
+        raise RuntimeError("Incompatible Flash audio tokenizer: expected 24 physical layers")
+
+    # ACE Music's audio tokenizer uses two passes through its middle eight layers.
+    # See acemusic/backend/pytorch/lm_transformers.py (logical_layout).
+    layers = list(lm.layers)
+    layers[16:16] = layers[8:16]
+    positions = torch.arange(length, device=device).unsqueeze(0)
+    rotary = rope_matrix(lm.compute_freqs_cis(positions, device))
+    buffers = lm.init_decode_buffers(1, device, dtype, len(layers))
+
+    # A shallow nn.Module copy shares its module registry. Shadow the lookup
+    # on this instance without registering or replacing any shared submodule.
+    view = private_view(lm)
+    object.__setattr__(view, "embed_tokens", lambda tokens, out_dtype: embeddings)
+    answers = embeddings[:, -frames:]
+    before = answers.clone()
+    with ExitStack() as cleanup:
+        state = ModelState()
+        cleanup.callback(state.release)
+        cleanup.callback(prefetch.cleanup_prefetch_queues)
+        caches = Qwen35.init_layer_caches(lm.config, layers, 1, length, device, dtype)
+        # Keep only the cache list in this frame. On failure a traceback can
+        # outlive state.release() and would keep the managed model resident.
+        active = KVCacheModel(caches).load(state, device).caches
+        # Loading the cache can evict the entire CLIP and remove the LoRA.
+        # Retry a full eviction once, before any layer runs. Reloading CLIP
+        # must not in turn evict all or part of the writable cache.
+        if not clip.patcher.is_injected and clip.patcher not in mm.loaded_models():
+            cache_size = state.patcher.loaded_size()
+            clip.load_model()
+            if state.patcher not in mm.loaded_models() or state.patcher.loaded_size() != cache_size:
+                raise RuntimeError(
+                    "Reloading the ACE audio tokenizer LoRA displaced its KV cache. Free memory and retry."
+                )
+        _require_lora(clip)
+        last = view.step(positions, layers, active, rotary, buffers)
+
+    hidden = lm.norm(answers)[0].float()
+    if not (torch.isfinite(answers).all() & torch.isfinite(hidden).all()):
+        raise ValueError("Non-finite ACE reference embeddings")
+
+    # v0.50.0 writes every row in place and returns only the normalized last
+    # one. Never classify stale inputs if that private contract changes.
+    if (not torch.is_tensor(last) or (answers == before).all(dim=-1).any()
+            or not torch.equal(last, lm.norm(answers[:, -1:]))):
+        raise RuntimeError("Incompatible FlashLM.step: expected in-place audio rows and the normalized last row")
+    return hidden
 
 
 def tokenize(clip, projector, latent, words):
@@ -107,33 +174,6 @@ def tokenize(clip, projector, latent, words):
     audio = audio.to(dtype)
     x = torch.cat([head, audio, tail, audio + projector["slot"].to(dtype)])[None]
 
-    # The tokenizer predicts every frame in one causal pass. Flash's normal
-    # autoregressive step returns only the final row. Reuse its blocks and two
-    # visits to the shared middle layers, keeping all audio answer rows.
-    positions = torch.arange(x.shape[1], device=device)[None]
-    initial = lm.initial_state(positions, out_dtype=dtype)
-    rotary = rope_matrix(lm.compute_freqs_cis(positions, device))
-    mask = x.new_full((x.shape[1], x.shape[1]), float("-inf")).triu_(1)
-    attention = optimized_attention_for_device(device, mask=True, small_input=True)
-    layers = list(lm.layers)
-    visits = layers[:16] + layers[8:]
-    queue = prefetch.make_prefetch_queue(visits, device, {"prefetch_dynamic_vbars": True})
-    try:
-        for i, layer in enumerate(visits):
-            if i in (8, 16):
-                if i == 8:
-                    write = lm.projection(x) * comfy.ops.cast_to_input(lm.scale, x, copy=False)
-                    anchor = write.float()
-                    norm = anchor.square().sum(-1, keepdim=True) + 1e-6
-                value = ((initial if i == 8 else x) * comfy.ops.cast_to_input(lm.decay, x, copy=False)).float()
-                x = (value - (value * anchor).sum(-1, keepdim=True) / norm * anchor).to(dtype) + write
-            prefetch.prefetch_queue_pop(queue, device, layer, dtype, malloc_scope="block")
-            x, _ = layer(x, mask, rotary, attention)
-        prefetch.prefetch_queue_pop(queue, device, None, dtype, malloc_scope="block")
-    finally:
-        prefetch.cleanup_prefetch_queues()
-    hidden = lm.norm(x[:, -len(latent):])[0].float()
+    hidden = _audio_rows(clip, x, len(latent))
     vocab = lm.embed_tokens(torch.arange(MUSIC_START, VOCAB, device=device), out_dtype=dtype)
-    if not torch.isfinite(hidden).all():
-        raise ValueError("Non-finite ACE reference embeddings")
     return (hidden @ vocab.float().T).argmax(dim=-1).cpu()

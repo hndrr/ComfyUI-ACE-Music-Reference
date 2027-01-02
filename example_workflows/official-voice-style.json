@@ -1,0 +1,688 @@
+{
+  "last_node_id": 12,
+  "last_link_id": 15,
+  "nodes": [
+    {
+      "id": 5,
+      "type": "CheckpointLoaderSimple",
+      "pos": [
+        20,
+        50
+      ],
+      "size": [
+        426,
+        109
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            8
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            2,
+            14
+          ],
+          "slot_index": 2
+        }
+      ],
+      "title": "Load Checkpoint · ACE Music v1 Flash",
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "widgets_values": [
+        "ace_music_v1_flash_int8_convrot.safetensors"
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 1,
+      "type": "LoadAudio",
+      "pos": [
+        20,
+        265
+      ],
+      "size": [
+        426,
+        190
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Load Audio · Vocals",
+      "properties": {
+        "Node name for S&R": "LoadAudio"
+      },
+      "widgets_values": [
+        "vocals.wav"
+      ],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
+    },
+    {
+      "id": 2,
+      "type": "LoadAudio",
+      "pos": [
+        20,
+        570
+      ],
+      "size": [
+        426,
+        190
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            4
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Load Audio · Style",
+      "properties": {
+        "Node name for S&R": "LoadAudio"
+      },
+      "widgets_values": [
+        "style.wav"
+      ],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
+    },
+    {
+      "id": 3,
+      "type": "AceMusicReferenceClip",
+      "pos": [
+        490,
+        260
+      ],
+      "size": [
+        350,
+        410
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 1
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 2
+        },
+        {
+          "name": "voice_audio",
+          "type": "AUDIO",
+          "link": 3
+        },
+        {
+          "name": "style_audio",
+          "type": "AUDIO",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "links": [
+            6
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "reference_ranges",
+          "type": "STRING",
+          "links": [
+            5
+          ],
+          "slot_index": 1
+        }
+      ],
+      "title": "ACE Music Flash Reference CLIP",
+      "properties": {
+        "Node name for S&R": "AceMusicReferenceClip"
+      },
+      "widgets_values": [
+        "I open the window\nAnd let the morning in",
+        1,
+        9,
+        6,
+        24,
+        "turn"
+      ],
+      "color": "#463767",
+      "bgcolor": "#322f45"
+    },
+    {
+      "id": 8,
+      "type": "PreviewAny",
+      "pos": [
+        490,
+        760
+      ],
+      "size": [
+        350,
+        122
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "title": "Reference ranges (seconds)",
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": [],
+      "color": "#194440",
+      "bgcolor": "#203a3a"
+    },
+    {
+      "id": 9,
+      "type": "TextEncodeAceMusicFlash",
+      "pos": [
+        910,
+        200
+      ],
+      "size": [
+        440,
+        960
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            7,
+            9,
+            10
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "seconds",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "title": "ACE Music Flash Generate Music",
+      "properties": {
+        "Node name for S&R": "TextEncodeAceMusicFlash"
+      },
+      "widgets_values": [
+        "Indie pop with a warm female lead singing in English.\nMuted guitar and soft drums in the verse.\nFull band in the chorus.",
+        "[Verse]\nWe jump the puddles two by two\nThe wind keeps tugging at my shoes\n\n[Chorus]\nI hear you calling through the rain\nAnd it's the first of June again",
+        22,
+        952361,
+        "fixed",
+        true,
+        "generate",
+        1.0,
+        30,
+        0.9,
+        1.0,
+        0,
+        "",
+        1.0,
+        100,
+        0.95,
+        1.2,
+        50,
+        0.7,
+        30,
+        0.9,
+        1.005,
+        100,
+        2
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 10,
+      "type": "AceMusicReferenceLatent",
+      "pos": [
+        1410,
+        565
+      ],
+      "size": [
+        330,
+        75
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            11
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "ACE Music Flash Reference Latent",
+      "properties": {
+        "Node name for S&R": "AceMusicReferenceLatent"
+      },
+      "widgets_values": [],
+      "color": "#463767",
+      "bgcolor": "#322f45"
+    },
+    {
+      "id": 11,
+      "type": "KSampler",
+      "pos": [
+        1820,
+        220
+      ],
+      "size": [
+        330,
+        285
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 8
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 9
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 10
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            12
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "KSampler",
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        952361,
+        "fixed",
+        15,
+        1.0,
+        "ab3",
+        "simple",
+        1.0
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 12,
+      "type": "AceMusicReferenceTrim",
+      "pos": [
+        2230,
+        220
+      ],
+      "size": [
+        330,
+        75
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "song",
+          "type": "LATENT",
+          "links": [
+            13
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "ACE Music Flash Trim Reference",
+      "properties": {
+        "Node name for S&R": "AceMusicReferenceTrim"
+      },
+      "widgets_values": [],
+      "color": "#463767",
+      "bgcolor": "#322f45"
+    },
+    {
+      "id": 6,
+      "type": "VAEDecodeAudio",
+      "pos": [
+        2230,
+        405
+      ],
+      "size": [
+        330,
+        72
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 13
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            15
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "VAE Decode Audio",
+      "properties": {
+        "Node name for S&R": "VAEDecodeAudio"
+      },
+      "widgets_values": [],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 4,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        2230,
+        590
+      ],
+      "size": [
+        330,
+        160
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "title": "Save Audio (Advanced)",
+      "properties": {
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "widgets_values": [
+        "audio/ace_music_vocal_style",
+        "flac"
+      ],
+      "color": "#243448",
+      "bgcolor": "#293a4d"
+    },
+    {
+      "id": 7,
+      "type": "MarkdownNote",
+      "pos": [
+        1410,
+        735
+      ],
+      "size": [
+        400,
+        165
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Reference setup",
+      "properties": {},
+      "widgets_values": [
+        "Choose your own audio files and transcribe the vocal range. Use **Generate Music** for the new lyrics.\n\nKeep **CFG 1** and match the seeds for the original settings. **seconds** includes the reference. Trim removes it before decoding."
+      ],
+      "color": "#443922",
+      "bgcolor": "#39332a"
+    }
+  ],
+  "links": [
+    [
+      1,
+      5,
+      1,
+      3,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      5,
+      2,
+      3,
+      1,
+      "VAE"
+    ],
+    [
+      3,
+      1,
+      0,
+      3,
+      2,
+      "AUDIO"
+    ],
+    [
+      4,
+      2,
+      0,
+      3,
+      3,
+      "AUDIO"
+    ],
+    [
+      5,
+      3,
+      1,
+      8,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      3,
+      0,
+      9,
+      0,
+      "CLIP"
+    ],
+    [
+      7,
+      9,
+      0,
+      10,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      8,
+      5,
+      0,
+      11,
+      0,
+      "MODEL"
+    ],
+    [
+      9,
+      9,
+      0,
+      11,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      10,
+      9,
+      0,
+      11,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      11,
+      10,
+      0,
+      11,
+      3,
+      "LATENT"
+    ],
+    [
+      12,
+      11,
+      0,
+      12,
+      0,
+      "LATENT"
+    ],
+    [
+      13,
+      12,
+      0,
+      6,
+      0,
+      "LATENT"
+    ],
+    [
+      14,
+      5,
+      2,
+      6,
+      1,
+      "VAE"
+    ],
+    [
+      15,
+      6,
+      0,
+      4,
+      0,
+      "AUDIO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.56,
+      "offset": [
+        80,
+        90
+      ]
+    }
+  },
+  "version": 0.4
+}

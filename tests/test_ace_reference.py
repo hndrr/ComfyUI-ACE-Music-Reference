@@ -53,29 +53,98 @@ class ReferenceTests(unittest.TestCase):
         self.assertIn("voice: 1.16–9.24 s", str(error.exception))
         self.assertIn("voice: 1.16–9.24 s", log.output[0])
 
+    def test_saved_workflow_rejects_invalid_text_before_loading_models(self):
+        with (patch.object(self.nodes, "select", return_value=(None, 1.16, 9.24)),
+              patch.object(self.nodes, "check_clip") as check):
+            for lyrics, transcript, error in (("[Verse]", "words", "voice: 1.16"),
+                                                ("new", "", "voice: 1.16"),
+                                                ("x" * 4100, "words", "4096")):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    self.pack.AceMusicReference().generate(
+                        None, None, None, "pop", lyrics, 600, 7, transcript, -1, -1, -1, -1, "slot",
+                        voice_audio=object())
+            check.assert_not_called()
+
+    def test_official_workflow(self):
+        graph = json.loads((PACK / "example_workflows" / "official-voice-style.json").read_text())
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        by_type = {node["type"]: node for node in nodes.values()}
+        for link, src, out, dst, slot, kind in graph["links"]:
+            source, target = nodes[src]["outputs"][out], nodes[dst]["inputs"][slot]
+            self.assertIn(link, source["links"])
+            self.assertEqual(target["link"], link)
+            self.assertEqual(source["type"], kind)
+            self.assertIn(target["type"], (kind, "*"))
+        for name in ("AceMusicReferenceClip", "AceMusicReferenceLatent", "AceMusicReferenceTrim"):
+            cls = self.pack.NODE_CLASS_MAPPINGS[name]
+            self.assertEqual([o["type"] for o in by_type[name]["outputs"]], list(cls.RETURN_TYPES))
+            voice = name == "AceMusicReferenceClip"
+            self.assertIn("https://acemusic.ai", cls.DESCRIPTION)
+            self.assertEqual("consent" in cls.DESCRIPTION, voice)
+            for path in (name + ".md", name + "/ja.md"):
+                help_text = (PACK / "web/docs" / path).read_text()
+                self.assertIn("https://acemusic.ai", help_text)
+                self.assertEqual("LICENSE#L236" in help_text, voice)
+        music = by_type["TextEncodeAceMusicFlash"]
+        self.assertEqual(music["widgets_values"][4:7], ["fixed", True, "generate"])
+        self.assertEqual(by_type["KSampler"]["widgets_values"],
+                         [music["widgets_values"][3], "fixed", 15, 1, "ab3", "simple", 1])
+        self.assertEqual(len(music["outputs"][0]["links"]), 3)
+        self.assertNotIn("AceMusicReference", by_type)
+
     def test_plan_limit_and_range_output(self):
+        reference = self.pack.ace_music_reference.reference
         plan = Mock(return_value=("plan", {}))
-        clip = Mock()
-        clip.cond_stage_model = SimpleNamespace(
-            _plan=plan, _run_stage=Mock(),
-            encode_token_weights=Mock(return_value=(None, None, {"audio_codes": MagicMock()})),
+        clip = SimpleNamespace(
+            clone=SimpleNamespace,
+            tokenizer=SimpleNamespace(tokenize_with_weights=lambda text, ids, **kw: dict(
+                kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2)),
+            cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), encode_token_weights=Mock()),
         )
-        clip.tokenize.return_value = {"chat": "prompt\n\n# Reference\nnone\nuse_abc: true"}
-        codes = MagicMock()
-        codes.__len__.return_value = 526  # 20 seconds plus the silence separating the new song.
-        refs = {"voice": (MagicMock(), codes), "style": (MagicMock(), codes)}
-        modules = {name: MagicMock() for name in ("torch", "comfy", "comfy.sample", "comfy.samplers")}
-        modules["comfy.text_encoders.ace_music_flash"] = SimpleNamespace(
-            AceMusicFlashTextEncoder=SimpleNamespace, MUSIC_START=0)
-        modules["ace_ref_test.ace_music_reference.tokenizer"] = SimpleNamespace(encode_references=Mock(return_value=refs))
-        with (patch.dict(sys.modules, modules),
-              patch.object(self.nodes, "select", side_effect=[(None, 4, 24), (None, 1.16, 21.16)])):
-            song, ranges = self.pack.AceMusicReference().generate(
-                Mock(), clip, None, "test", "new words", 600, 1, "old words",
-                -1, -1, 1.16, -1, "slot", voice_audio=object(), style_audio=object())
+        codes = np.zeros(526, dtype=np.int64)
+        refs = {"voice": (np.zeros((526, 128)), codes)}
+        with patch.dict(sys.modules, {"torch": Mock()}):
+            prepared = reference.attach(clip, refs, "voice words", "slot", "", 0)
+        tokens = prepared.tokenizer.tokenize_with_weights("test", lyrics="new words", duration=600)
+        prepared.cond_stage_model._plan(tokens)
         self.assertEqual(plan.call_args.args[0]["duration"], 600)
-        self.assertEqual(song["type"], "audio")
+        self.assertEqual(tokens["duration"], 600)
+        self.assertEqual(tokens["lyrics"], "new words")
+
+        modules = {"ace_ref_test.ace_music_reference.tokenizer": SimpleNamespace(
+            encode_references=Mock(return_value={"voice": (None, MagicMock()), "style": (None, MagicMock())}))}
+        with (patch.dict(sys.modules, modules), patch.object(self.nodes, "check_clip"),
+              patch.object(self.nodes, "attach"),
+              patch.object(self.nodes, "select", side_effect=[(None, 4, 24), (None, 1.16, 21.16)])):
+            _, ranges = self.pack.AceMusicReferenceClip().prepare(
+                clip, None, "old words", -1, -1, 1.16, -1, "slot", voice_audio=object(), style_audio=object())
         self.assertEqual(ranges, "voice: 4.00–24.00 s\nstyle: 1.16–21.16 s")
+
+    def test_invalid_inputs_and_changed_prompt_fail_closed(self):
+        ref = self.pack.ace_music_reference.reference
+        self.assertEqual(ref.prompt_lyrics("pop", "new", "old", ""), "[Verse]\nold\n\nnew")
+        self.assertEqual(ref.prompt_lyrics("pop", "", None, ""), "")
+        for caption, lyrics, words, error in (
+            (" ", "new", "old", "caption"), ("pop", "[Verse]", "old", "1.16"),
+            ("pop", "a" * 4096, None, "4096"),
+        ):
+            with self.assertRaisesRegex(ValueError, error):
+                ref.prompt_lyrics(caption, lyrics, words, "voice: 1.16–4.20 s")
+        for mode in ("slot", "turn", "both"):
+            with self.assertRaisesRegex(RuntimeError, "prompt format"):
+                ref.style_prompt(None, "changed", None, mode)
+
+    def test_latent_rejects_plain_or_inconsistent_inputs(self):
+        latent = self.pack.AceMusicReferenceLatent()
+        trim = self.pack.AceMusicReferenceTrim()
+        key = self.pack.ace_music_reference.reference.PREFIX
+        with patch.dict(sys.modules, {"torch": Mock()}):
+            for extra in ({}, {key: np.zeros((4, 128))}, {key: np.zeros((4, 128)), "audio_codes": np.zeros((1, 4))}):
+                with self.assertRaises(ValueError):
+                    latent.prepare([[None, extra]])
+        for sampled in ({}, {key: (4, 8), "samples": np.zeros((1, 128, 7))}):
+            with self.assertRaises(ValueError):
+                trim.trim(sampled)
 
     def test_auto_passage_and_fixed_start(self):
         passage = self.pack.ace_music_reference.passage
