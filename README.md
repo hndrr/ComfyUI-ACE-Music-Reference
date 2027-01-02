@@ -8,9 +8,9 @@ Use a vocal stem for the voice and a backing track for the style.
 
 You can use either input on its own or select a different passage from each.
 
-[Built-in node workflow](example_workflows/builtin-voice-style.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
+[3-node workflow](example_workflows/voice-style-3node.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
 
-![Reference CLIP to Generate Music, Reference Latent, KSampler and Trim Reference](example_workflows/builtin-voice-style.jpg)
+![Reference CLIP to Generate Music, Reference Latent, KSampler and Trim Reference](example_workflows/voice-style-3node.jpg)
 
 ## Installation
 
@@ -58,11 +58,11 @@ Restart ComfyUI.
 
 The reference files are loaded automatically.
 
-## Generate with ComfyUI built-in nodes
+## Generate with the 3-node workflow
 
-Open [builtin-voice-style.json](example_workflows/builtin-voice-style.json) in ComfyUI, or choose:
+Open [voice-style-3node.json](example_workflows/voice-style-3node.json) in ComfyUI, or choose:
 
-**Templates → ComfyUI-ACE-Music-Reference → builtin-voice-style**
+**Templates → ComfyUI-ACE-Music-Reference → voice-style-3node**
 
 Select your Flash checkpoint and replace the two example filenames.
 
@@ -114,7 +114,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 - **Style-only instrumental:** leave both lyric fields empty.
 - **Without references:** use the original checkpoint `CLIP` on that branch.
 
-The built-in node controls the plan, ABC, sampling parameters, and loop depth.
+**ACE Music Flash Generate Music** controls the plan, ABC, sampling parameters, and loop depth.
 
 - To match the original workflow, enable **generate missing ABC** with vocals and disable it for style alone.
 - To create the score separately, follow these steps.
@@ -208,7 +208,7 @@ The original node runs the same reference steps internally.
   - `tokenize_with_weights` (chat markers and transcript)
   - `_plan` (voice duration)
   - `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in `bfloat16`)
-  - `encode_token_weights` (prepend codes before the built-in seconds calculation)
+  - `encode_token_weights` (prepend codes before ComfyUI’s seconds calculation)
 
   The clone shares weights and leaves the original `CLIP`’s methods unchanged.
 
@@ -250,7 +250,7 @@ The original standalone implementation was verified on **ComfyUI v0.50.0**, **Py
 
 ### License and credits
 
-Copyright (C) 2027 hndrr
+Copyright (C) 2027 hndr
 
 The code in this repository is licensed under [Apache-2.0](LICENSE).
 

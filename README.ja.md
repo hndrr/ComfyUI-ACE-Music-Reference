@@ -8,9 +8,9 @@ ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調�
 
 片方だけでも使えます。
 
-[ComfyUI 標準ノードを使うサンプル](example_workflows/builtin-voice-style.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来のサンプル](example_workflows/voice-style.json)
+[3ノード構成のワークフロー](example_workflows/voice-style-3node.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来の単体ノード版](example_workflows/voice-style.json)
 
-![参照付き CLIP を標準の Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/builtin-voice-style.jpg)
+![参照付き CLIP を Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/voice-style-3node.jpg)
 
 ## インストール
 
@@ -58,11 +58,11 @@ ComfyUI を再起動します。
 
 参照用のファイルは自動で読み込まれます。
 
-## ComfyUI 標準ノードで曲を作る
+## 3ノード構成のワークフローで曲を作る
 
-[builtin-voice-style.json](example_workflows/builtin-voice-style.json) をキャンバスにドラッグするか、次のメニューから開きます。
+[voice-style-3node.json](example_workflows/voice-style-3node.json) をキャンバスにドラッグするか、次のメニューから開きます。
 
-**テンプレート → ComfyUI-ACE-Music-Reference → builtin-voice-style**
+**テンプレート → ComfyUI-ACE-Music-Reference → voice-style-3node**
 
 Flash のチェックポイントと手元の音源を選び直してください。
 
@@ -112,7 +112,7 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 - **曲調だけのインスト：** 両方の歌詞欄を空にします。
 - **参照なしで生成する別の枝：** チェックポイントの元の `CLIP` をつなぎます。
 
-plan、ABC、生成パラメーター、loop depth は標準ノードで設定します。
+plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generate Music** で設定します。
 
 - 従来の設定に合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
 - 楽譜を別に作る場合は、次の手順で接続します。
@@ -188,7 +188,7 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 
 </details>
 
-## 標準ノードとの接続とテスト
+## 内部の接続とテスト
 
 > [!NOTE]
 > 今回の変更は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
@@ -201,13 +201,13 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
   - `tokenize_with_weights`（会話形式と書き起こし）
   - `_plan`（歌声を含む秒数）
   - `_run_stage`（`MUSIC_START` を基準にした歌声 ID を `bfloat16` で `FlashLM.generate_stage` へ渡す）
-  - `encode_token_weights`（標準の秒数計算前にコードを追加）
+  - `encode_token_weights`（ComfyUI 側の秒数計算前にコードを追加）
 
   重みは共有し、元の `CLIP` のメソッドは変更しません。
 
 - **音声トークナイザー**
   - 参照専用に LM を浅く複製し、`embed_tokens` から音声を含む埋め込みを渡します。
-  - ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、標準の `FlashLM.step` を1回呼びます。
+  - ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、ComfyUI の `FlashLM.step` を1回呼びます。
   - 音声の各行がその場で更新され、正規化した最終行が戻り値と一致することを確認します。この前提が崩れた場合は停止します。
 
 - **LoRA とキャッシュの確認**
@@ -218,7 +218,7 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 
 - **MS2 と KSampler**
   - MS2 はチェックポイントのデコーダーを使います。
-  - [標準 KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が切り取りの長さを `LATENT` に保持します。
+  - [KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が切り取りの長さを `LATENT` に保持します。
   - 必要な引数を渡せない場合や、参照情報の欠落、長さの不整合を検出した場合はエラーで停止します。
 
 ### テストの実行
@@ -243,7 +243,7 @@ ComfyUI の ACE Music 内部 API を使います。
 
 ### ライセンスとクレジット
 
-Copyright (C) 2027 hndrr
+Copyright (C) 2027 hndr
 
 このリポジトリのコードは [Apache-2.0](LICENSE) で配布します。
 
