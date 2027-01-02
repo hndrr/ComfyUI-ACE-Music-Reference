@@ -19,6 +19,7 @@ import av
 import execution
 import nodes
 import torch
+import yaml
 from comfy import samplers
 from comfy_extras.nodes_ace import AceMusicFlashGenerateABC as ABC, TextEncodeAceMusicFlash as Music
 
@@ -161,6 +162,20 @@ class FlashCPU(unittest.TestCase):
         wave[..., 3 * rate:] = 0
         self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 4.04))
         self.assertEqual(passage.select(audio, "voice", 1, 4)[1:], (1, 3.96))
+
+    def test_manual_voice_nonfinite_tail(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        wave = self.voice["waveform"].repeat(1, 1, 2)
+        audio = dict(self.voice, waveform=wave)
+        wave[..., round(7.56 * rate):] = 0
+        wave[..., 9 * rate:] = torch.nan
+        self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 7.64))
+        for value in (torch.nan, torch.inf, -torch.inf):
+            with self.subTest(value=value):
+                wave[..., 8 * rate:9 * rate] = value
+                with self.assertRaisesRegex(ValueError, "Invalid or silent voice recording"):
+                    passage.select(audio, "voice", 1, 9)
 
     def test_manual_voice_short_phrase_before_long_silence(self):
         passage = pack.ace_music_reference.passage
@@ -376,6 +391,15 @@ class FlashCPU(unittest.TestCase):
                 Music.execute(ref, "caption", "new lyrics", 0.12, 7, abc=abc, plan_mode=mode)
                 prompt = bytes(i for i in self.lm.calls[-1][1] if i < 256).decode()
                 self.assertIn(plan + "\n</think>", prompt)
+
+    def test_invalid_flow_plan_uses_flash_validation(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=False))
+        mode = {"plan_mode": "use supplied plan", "plan": "{[1, 2]: 3}"}
+        with self.assertRaises(yaml.YAMLError) as expected:
+            Music.execute(self.clip, "caption", "new lyrics", 8, 7, plan_mode=mode)
+        with self.assertRaises(type(expected.exception)) as actual:
+            Music.execute(ref, "caption", "new lyrics", 8, 7, plan_mode=mode)
+        self.assertEqual(str(actual.exception), str(expected.exception))
 
     def test_abc_marker_inside_quoted_caption(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=False))

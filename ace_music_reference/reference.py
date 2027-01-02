@@ -128,12 +128,12 @@ def block_plan(plan):
     body = plan.strip().removeprefix("<think>").removesuffix("</think>").strip()
     try:
         node = yaml.compose(body, Loader=yaml.SafeLoader)
+        if not isinstance(node, yaml.MappingNode) or not node.flow_style:
+            return plan
+        fields = yaml.safe_load(body)
+        return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True) if fields else "<think></think>"
     except yaml.YAMLError:
         return plan  # Let Flash replace duration before validating the supplied text.
-    if not isinstance(node, yaml.MappingNode) or not node.flow_style:
-        return plan
-    fields = yaml.safe_load(body)
-    return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True) if fields else "<think></think>"
 
 
 def replace_cot_field(body, key, value):

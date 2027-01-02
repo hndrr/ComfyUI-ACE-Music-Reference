@@ -122,6 +122,9 @@ def select(audio, kind, start, end):
         if not (0 <= start and SHORTEST <= round(end - start, 2) <= SECONDS and end <= wave.shape[-1] / rate):
             raise ValueError(f"Specify a {SHORTEST}–{SECONDS} second {kind} range within the recording")
         wave = wave[:, round(start * rate):round(end * rate)]
+        # Check the requested voice range before trimming can discard a corrupt tail.
+        if kind == "voice" and not np.isfinite(wave.numpy()).all():
+            raise ValueError("Invalid or silent voice recording")
     sampled = wave if rate == SAMPLE_RATE else torchaudio.functional.resample(wave, rate, SAMPLE_RATE)
     data = sampled.expand(2, -1).T.numpy()
     if end == -1:
