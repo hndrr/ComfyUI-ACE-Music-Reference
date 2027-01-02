@@ -8,15 +8,17 @@ Use a vocal stem for the voice and a backing track for the style.
 
 You can use either input on its own or select a different passage from each.
 
-[3-node workflow](example_workflows/voice-style-3node.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
+[3-node workflow](example_workflows/voice-style-3node.json) · [Installation](#installation) · [Models](#models)
 
 ![Reference CLIP to Generate Music, Reference Latent, KSampler and Trim Reference](example_workflows/voice-style-3node.jpg)
 
 ## Installation
 
-If you already installed the original node, update this repository and restart ComfyUI to see the three new nodes.
+You can still generate songs with the all-in-one [ACE Music Flash · Voice & Style Reference](web/docs/AceMusicReference.md) node. Your saved workflows need no changes.
 
-From the folder containing ComfyUI’s `main.py`, run:
+**To update**, run `git pull` in `ComfyUI/custom_nodes/ComfyUI-ACE-Music-Reference` and restart ComfyUI.
+
+**For a new installation**, run the following command from the folder containing ComfyUI’s `main.py`.
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
@@ -116,7 +118,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 
 **ACE Music Flash Generate Music** controls the plan, ABC, sampling parameters, and loop depth.
 
-- To match the original workflow, enable **generate missing ABC** with vocals and disable it for style alone.
+- To match **Voice & Style Reference**, enable **generate missing ABC** with vocals and disable it for style alone.
 - To create the score separately, follow these steps.
   1. Pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
   2. Connect its `abc` output to the `abc` input on Generate Music.
@@ -137,7 +139,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 2. Connect the checkpoint `MODEL` to **KSampler**.
 3. Connect **Reference Latent** to `latent_image`.
 
-   Use the following settings to match the original workflow.
+   Use these KSampler settings to match **Voice & Style Reference**.
    - Same fixed seed as Generate Music
    - **15 steps**, **ab3**, **simple**, **denoise 1**
 4. Send the sampled `LATENT` through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint `VAE`.
@@ -178,25 +180,10 @@ Reaching the requested duration or the context limit does not trigger a retry.
 If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
 Changing the seed by just 1 reuses five of the six music seeds.
 
-### Existing workflows
-
-[voice-style.json](example_workflows/voice-style.json) and the original [Voice & Style Reference](web/docs/AceMusicReference.md) node still work with their saved inputs and outputs.
-
-The original node runs the same reference steps internally.
-
-<details>
-<summary>Original workflow and Node Info</summary>
-
-![Original single-node workflow](docs/images/workflow.png)
-
-![Voice & Style Reference help with the ACE Music link, voice consent rules and attribution warning](docs/images/node-info.en.png)
-
-</details>
-
 ## Integration and tests
 
 > [!NOTE]
-> The new workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models.
+> The 3-node workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models.
 >
 > GPU execution, real weights, decoded sound quality, and VRAM use remain unverified for this change.
 
@@ -237,7 +224,7 @@ python -m unittest discover -s tests -v
 ```
 
 - For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies.
-- Optionally set `ACE_BASELINE_DIR` to a separate checkout of the original node for a three-way comparison.
+- Set `ACE_BASELINE_DIR` to a separate checkout to compare **Voice & Style Reference** in both checkouts with the current 3-node workflow.
 - Tests create local temporary weights, use a synthetic MS2 substitute, and supply deterministic plan and ABC text to the reduced LM.
 
 ## Compatibility and credits
@@ -246,7 +233,7 @@ python -m unittest discover -s tests -v
 
 This node uses ComfyUI’s internal ACE Music APIs.
 
-The original standalone implementation was verified on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
+Before introducing the 3-node workflow, we verified **Voice & Style Reference** on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
 
 ### License and credits
 

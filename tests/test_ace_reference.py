@@ -24,28 +24,26 @@ class ReferenceTests(unittest.TestCase):
         cls.pack = pack
         cls.nodes = pack.ace_music_reference.nodes
 
-    def test_workflow_and_missing_inputs(self):
-        workflow = json.loads((PACK / "example_workflows" / "voice-style.json").read_text())
-        node, = (n for n in workflow["nodes"] if n["type"] == "AceMusicReference")
-        cls = self.pack.NODE_CLASS_MAPPINGS[node["type"]]
+    def test_saved_workflow_inputs(self):
+        cls = self.pack.NODE_CLASS_MAPPINGS["AceMusicReference"]
         schema = cls.INPUT_TYPES()
-        linked = {entry["name"]: None for entry in node["inputs"]}
-        self.assertEqual(list(linked), ["model", "clip", "vae", "voice_audio", "style_audio"])
+        # ComfyUI restores saved widget values by position.
+        self.assertEqual(list(schema["required"]), [
+            "model", "clip", "vae", "caption", "lyrics", "duration", "seed",
+            "voice_lyrics", "voice_start", "voice_end", "style_start", "style_end", "style_mode",
+        ])
+        self.assertEqual(list(schema["optional"]), ["voice_audio", "style_audio"])
         self.assertEqual(cls.RETURN_TYPES, ("LATENT", "STRING"))
         self.assertEqual(cls.RETURN_NAMES, ("song", "reference_ranges"))
-        self.assertEqual([out["type"] for out in node["outputs"]], list(cls.RETURN_TYPES))
-        preview, = (n for n in workflow["nodes"] if n["type"] == "PreviewAny")
-        link, = node["outputs"][1]["links"]
-        self.assertEqual(preview["inputs"][0]["link"], link)
-        self.assertIn([link, node["id"], 1, preview["id"], 0, "STRING"], workflow["links"])
-        widgets = [name for name in schema["required"] if name not in linked]
-        widgets.insert(widgets.index("seed") + 1, "control_after_generate")
-        values = dict(zip(widgets, node["widgets_values"], strict=True))
-        self.assertEqual(values.pop("control_after_generate"), "fixed")
+
+    def test_missing_inputs(self):
+        cls = self.pack.NODE_CLASS_MAPPINGS["AceMusicReference"]
+        linked = dict(model=None, clip=None, vae=None, voice_audio=None, style_audio=None)
+        values = dict(caption="pop", lyrics="new lyrics", duration=120, seed=7, voice_lyrics="",
+                      voice_start=-1, voice_end=-1, style_start=-1, style_end=-1, style_mode="turn")
         with self.assertRaisesRegex(ValueError, "Connect"):
             cls().generate(**linked, **values)
         linked["voice_audio"] = object()
-        values["voice_lyrics"] = ""
         with (patch.object(self.nodes, "select", return_value=(None, 1.16, 9.24)),
               self.assertLogs(level="INFO") as log,
               self.assertRaisesRegex(ValueError, "voice_lyrics") as error):
@@ -65,18 +63,69 @@ class ReferenceTests(unittest.TestCase):
                         voice_audio=object())
             check.assert_not_called()
 
+    def assert_reference_inputs(self, node, cls):
+        schema = cls.INPUT_TYPES()
+        inputs = {**schema["required"], **schema.get("optional", {})}
+        for socket in node["inputs"]:
+            self.assertIn(socket["name"], inputs)
+            self.assertEqual(socket["type"], inputs.pop(socket["name"])[0])
+
+        # The remaining inputs are widgets, stored in declaration order.
+        self.assertEqual(len(node["widgets_values"]), len(inputs))
+        values = dict(zip(inputs, node["widgets_values"], strict=True))
+        self.assertEqual(values, {
+            "voice_lyrics": "I open the window\nAnd let the morning in",
+            "voice_start": 1, "voice_end": 9, "style_start": 6, "style_end": 24,
+            "style_mode": "turn",
+        } if node["type"] == "AceMusicReferenceClip" else {})
+        for name, value in values.items():
+            kind = inputs[name][0]
+            if isinstance(kind, list):
+                self.assertIn(value, kind)
+            elif kind == "FLOAT":
+                self.assertIn(type(value), (int, float))
+                self.assertGreaterEqual(value, inputs[name][1]["min"])
+            else:
+                self.assertEqual(kind, "STRING")
+                self.assertIsInstance(value, str)
+
     def test_three_node_workflow(self):
         graph = json.loads((PACK / "example_workflows" / "voice-style-3node.json").read_text())
         nodes = {node["id"]: node for node in graph["nodes"]}
         by_type = {node["type"]: node for node in nodes.values()}
+        connections = []
         for link, src, out, dst, slot, kind in graph["links"]:
             source, target = nodes[src]["outputs"][out], nodes[dst]["inputs"][slot]
             self.assertIn(link, source["links"])
             self.assertEqual(target["link"], link)
             self.assertEqual(source["type"], kind)
             self.assertIn(target["type"], (kind, "*"))
+            source_name = nodes[src]["type"]
+            if source_name == "LoadAudio":
+                source_name = f"LoadAudio({nodes[src]['widgets_values'][0]})"
+            connections.append((source_name, source["name"], nodes[dst]["type"], target["name"]))
+        self.assertCountEqual(connections, [
+            ("CheckpointLoaderSimple", "CLIP", "AceMusicReferenceClip", "clip"),
+            ("CheckpointLoaderSimple", "VAE", "AceMusicReferenceClip", "vae"),
+            ("LoadAudio(vocals.wav)", "AUDIO", "AceMusicReferenceClip", "voice_audio"),
+            ("LoadAudio(style.wav)", "AUDIO", "AceMusicReferenceClip", "style_audio"),
+            ("AceMusicReferenceClip", "reference_ranges", "PreviewAny", "source"),
+            ("AceMusicReferenceClip", "clip", "TextEncodeAceMusicFlash", "clip"),
+            ("TextEncodeAceMusicFlash", "CONDITIONING", "AceMusicReferenceLatent", "conditioning"),
+            ("CheckpointLoaderSimple", "MODEL", "KSampler", "model"),
+            ("TextEncodeAceMusicFlash", "CONDITIONING", "KSampler", "positive"),
+            ("TextEncodeAceMusicFlash", "CONDITIONING", "KSampler", "negative"),
+            ("AceMusicReferenceLatent", "LATENT", "KSampler", "latent_image"),
+            ("KSampler", "LATENT", "AceMusicReferenceTrim", "samples"),
+            ("AceMusicReferenceTrim", "song", "VAEDecodeAudio", "samples"),
+            ("CheckpointLoaderSimple", "VAE", "VAEDecodeAudio", "vae"),
+            ("VAEDecodeAudio", "AUDIO", "SaveAudioAdvanced", "audio"),
+        ])
+        # Bypassing Trim would leave the reference at the start of the song.
+        self.assertEqual(by_type["AceMusicReferenceTrim"]["mode"], 0)
         for name in ("AceMusicReferenceClip", "AceMusicReferenceLatent", "AceMusicReferenceTrim"):
             cls = self.pack.NODE_CLASS_MAPPINGS[name]
+            self.assert_reference_inputs(by_type[name], cls)
             self.assertEqual([o["type"] for o in by_type[name]["outputs"]], list(cls.RETURN_TYPES))
             voice = name == "AceMusicReferenceClip"
             self.assertIn("https://acemusic.ai", cls.DESCRIPTION)

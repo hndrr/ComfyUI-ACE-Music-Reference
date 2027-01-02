@@ -8,15 +8,17 @@ ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調�
 
 片方だけでも使えます。
 
-[3ノード構成のワークフロー](example_workflows/voice-style-3node.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来の単体ノード版](example_workflows/voice-style.json)
+[3ノード構成のワークフロー](example_workflows/voice-style-3node.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置)
 
 ![参照付き CLIP を Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/voice-style-3node.jpg)
 
 ## インストール
 
-従来のノードを導入済みの場合は、このリポジトリを更新して ComfyUI を再起動すると新しい3ノードが使えます。
+曲の生成まで行う統合ノード [ACE Music Flash · Voice & Style Reference](web/docs/AceMusicReference/ja.md) も引き続き使えます。保存済みのワークフローを作り直す必要はありません。
 
-ComfyUI の `main.py` があるフォルダーで実行します。
+**更新する場合**は、`ComfyUI/custom_nodes/ComfyUI-ACE-Music-Reference` で `git pull` を実行し、ComfyUI を再起動します。
+
+**初めてインストールする場合**は、ComfyUI の `main.py` があるフォルダーで次のコマンドを実行します。
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
@@ -114,7 +116,7 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 
 plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generate Music** で設定します。
 
-- 従来の設定に合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
+- 統合ノードに合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
 - 楽譜を別に作る場合は、次の手順で接続します。
   1. **ACE Music Flash Generate ABC**（`AceMusicFlashGenerateABC`）に同じ参照付き `CLIP` と曲の設定を渡します。
   2. 出力の `abc` を Generate Music の `abc` につなぎます。
@@ -135,7 +137,7 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
 2. チェックポイントの `MODEL` を **KSampler** につなぎます。
 3. **Reference Latent** の出力を `latent_image` に渡します。
 
-   従来と同じ設定は次のとおりです。
+   統合ノードに合わせるには、KSampler を次のように設定します。
    - Generate Music と同じ固定 seed
    - **15ステップ**、**ab3**、**simple**、**denoise 1**
 4. KSampler の出力を [**Trim Reference**](web/docs/AceMusicReferenceTrim/ja.md) に通し、チェックポイントの `VAE` と一緒に **VAE Decode Audio** に渡します。
@@ -173,25 +175,10 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
 全6回が早期終了したら、元の値から6以上離れた seed を選ぶか、歌声の参照区間を変えてください。
 seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の seed を使います。
 
-### 保存済みワークフロー
-
-従来の [voice-style.json](example_workflows/voice-style.json) と [Voice & Style Reference](web/docs/AceMusicReference/ja.md) は、保存済みの入出力のまま使えます。
-
-従来ノードも内部で同じ参照処理を呼びます。
-
-<details>
-<summary>従来のワークフローとノード情報を見る</summary>
-
-![従来の単体ノードを使ったワークフロー](docs/images/workflow.png)
-
-![Voice & Style Reference のノード情報。ACE Music 公式リンク、声の使用に必要な同意と生成物の誤表示に関する注意](docs/images/node-info.ja.png)
-
-</details>
-
 ## 内部の接続とテスト
 
 > [!NOTE]
-> 今回の変更は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
+> 3ノード構成は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
 >
 > GPU・本物の重みでの実行、デコード後の音質、VRAM 使用量は未確認です。
 
@@ -230,7 +217,7 @@ python -m unittest discover -s tests -v
 ```
 
 - CPU 結合テストは、ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定します。
-- `ACE_BASELINE_DIR` に変更前の別のチェックアウトを指定すると、変更前・互換ノード・新構成の3通りを比較できます。
+- `ACE_BASELINE_DIR` に別のバージョンをチェックアウトしたフォルダーを指定すると、両バージョンの統合ノードと現在の3ノード構成の結果を比較できます。
 - テストは一時的な重みを作り、MS2 を合成音用の簡易処理に置き換え、縮小 LM の plan と ABC は固定のテキストを使います。
 
 ## 対応環境とライセンス
@@ -239,7 +226,7 @@ python -m unittest discover -s tests -v
 
 ComfyUI の ACE Music 内部 API を使います。
 
-変更前の単体ノードは **ComfyUI v0.50.0**、**PyTorch 2.10.0**、**NVIDIA L4** で確認済みです。
+3ノード構成を導入する前に、統合ノードの動作を **ComfyUI v0.50.0**、**PyTorch 2.10.0**、**NVIDIA L4** で確認しました。
 
 ### ライセンスとクレジット
 
