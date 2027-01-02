@@ -181,7 +181,7 @@ class FlashCPU(unittest.TestCase):
     def test_voice_retry_limit(self):
         with (patch.object(fixture.flash.FlashLM, "generate_stage", return_value=[1] * 3) as music,
               patch.object(nodes.KSampler, "sample") as sample,
-              self.assertRaisesRegex(RuntimeError, "seed.*voice")):
+              self.assertRaisesRegex(RuntimeError, "6 consecutive seeds.*seed at least 6 away.*voice passage")):
             pack.AceMusicReference().generate(
                 self.model, self.clip, self.vae, "caption", "new lyrics", 8, 7, **self.settings(style=False)
             )

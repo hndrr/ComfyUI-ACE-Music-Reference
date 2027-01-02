@@ -175,7 +175,8 @@ Each retry increases the music seed by one and reuses the references, plan, and 
 The KSampler seed stays the same.
 
 Reaching the requested duration or the context limit does not trigger a retry.
-If all five retries stop early, try another seed or select a different vocal passage.
+If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
+Changing the seed by just 1 reuses five of the six music seeds.
 
 ### Existing workflows
 

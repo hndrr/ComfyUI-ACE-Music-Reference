@@ -146,8 +146,9 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
                     if len(song) >= minimum:
                         return song
                 raise RuntimeError(
-                    "ACE Music keeps ending the song right after the voice clip. "
-                    "Try another seed or select a different voice passage."
+                    f"ACE Music stopped right after the voice clip with {VOICE_RETRIES + 1} consecutive seeds. "
+                    f"Try a seed at least {VOICE_RETRIES + 1} away to avoid overlap, "
+                    "or select a different voice passage."
                 )
 
             # Let the installed _run_stage encode the text and choose seed and

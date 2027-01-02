@@ -51,4 +51,6 @@ For separate scoring:
 Send Generate Music conditioning to **ACE Music Flash Reference Latent** and **KSampler**.
 
 With a voice reference, a stop token in the first second of new music triggers up to five retries.
-Each retry changes only the music seed. If the error persists, try a different seed or vocal passage.
+Each retry increments only the music seed by one.
+If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
+Changing the seed by just 1 reuses five of the six music seeds.
