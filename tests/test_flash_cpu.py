@@ -162,6 +162,35 @@ class FlashCPU(unittest.TestCase):
         self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 4.04))
         self.assertEqual(passage.select(audio, "voice", 1, 4)[1:], (1, 3.96))
 
+    def test_manual_voice_short_phrase_before_long_silence(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        wave = self.voice["waveform"].repeat(1, 1, 4) * 0.5
+        wave[..., :rate] = 0
+        tail = wave[..., round(2.5 * rate):]
+        rng = torch.Generator().manual_seed(7)
+        dither = (torch.rand(tail.shape, generator=rng) - torch.rand(tail.shape, generator=rng)) / 2**15
+        for name, signal in (("silence", 0), ("16-bit dither", dither)):
+            with self.subTest(tail=name):
+                tail[:] = signal
+                selected, first, last = passage.select(dict(self.voice, waveform=wave), "voice", 1, 20)
+                self.assertEqual((first, last), (1, 4.04))
+                separator = passage.SILENCE_FRAMES * passage.SAMPLES_PER_FRAME
+                self.assertEqual(selected.shape[1], round(3.04 * rate) + separator)
+
+    def test_manual_voice_single_click_keeps_soft_ending(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        source = self.voice["waveform"].repeat(1, 1, 2) * 0.01
+        source[..., 6 * rate:] *= 10 ** (-30 / 20)
+        start = 3 * rate + passage.HOP // 2  # Let the click straddle measurement windows.
+        for samples in (1, passage.HOP, 2 * passage.HOP):
+            with self.subTest(samples=samples):
+                wave = source.clone()
+                wave[..., start:start + samples] = 1
+                audio = dict(self.voice, waveform=wave)
+                self.assertEqual(passage.select(audio, "voice", 1, 8)[1:], (1, 7.96))
+
     def test_manual_voice_keeps_soft_endings(self):
         passage = pack.ace_music_reference.passage
         rate = passage.SAMPLE_RATE

@@ -84,9 +84,10 @@ Connect one or both recordings, and disconnect any unused input.
 - Connect `reference_ranges` to **Preview as Text** to check the actual range after alignment to 0.08-second increments, excluding the separator.
 
 For vocals, a manual `voice_end` sets an upper limit.
-The node trims near-silence only if it lasts at least 0.3 seconds at the end. It leaves about 0.08 seconds after the last sound, subject to the minimum length.
-Every 10 ms, the node removes the DC offset for measurement and uses the louder channel’s RMS level. To count as silence, the level must be at or below −70 dBFS and at least 45 dB below the passage’s 90th-percentile level.
-This allows faint noise or dither in the tail while protecting soft endings in quiet recordings.
+The node can trim a long stretch of silence or barely audible noise after a short vocal phrase.
+It trims only the end, after at least 0.3 seconds of near-silence, leaving about 0.08 seconds after the last sound while preserving the minimum length.
+To protect soft endings in quiet recordings, the node compares the tail with the louder parts of the passage (the 99th percentile). A single brief click has little effect on this comparison.
+If the singing occupies only a tiny fraction of the passage and silence remains, move `voice_end` closer to the last word.
 The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 **Vocal transcript**

@@ -40,8 +40,8 @@ def manual_voice_pairs(wave, start, end):
     frames = wave[:, samples % HOP:].reshape(channels, -1, HOP)
     power = frames.var(axis=2).max(axis=0)
     level = 10 * np.log10(np.maximum(power, 1e-20))
-    # Both limits must hold. The relative limit protects quiet recordings.
-    threshold = min(-70, np.percentile(level, 90) - 45)
+    # A short phrase can set the reference level without a single loud click dominating it.
+    threshold = min(-70, np.percentile(level, 99) - 45)
     tail = int(np.argmax(level[::-1] > threshold))
     if tail >= PAUSE:
         last = (samples - tail * HOP) / SAMPLE_RATE
