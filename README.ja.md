@@ -187,7 +187,7 @@ CPU 結合テストは、ComfyUI の依存パッケージを導入し、`COMFYUI
 
 ComfyUI の ACE Music 内部 API を使います。
 
-**ComfyUI v0.50.0**、**PyTorch 2.10.0**、**NVIDIA L4** で動作確認済みです。
+**ComfyUI v0.50.0**・**PyTorch 2.10.0**・**NVIDIA L4** での動作確認は `AceMusicReference` のみの結果で、3ノード構成は CPU 上の合成データでの確認にとどまります。
 
 ### ライセンスとクレジット
 

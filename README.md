@@ -192,7 +192,7 @@ For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an env
 
 This node uses ComfyUI’s internal ACE Music APIs.
 
-Verified on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
+**ComfyUI v0.50.0**, **PyTorch 2.10.0**, and **NVIDIA L4** verification covers `AceMusicReference` only; the 3-node workflow has only been checked on CPU with synthetic inputs.
 
 ### License and credits
 
