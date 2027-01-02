@@ -116,7 +116,7 @@ plan、ABC、生成パラメーター、loop depth は公式ノードで設定�
 
 - [Flash のトークナイザーとエンコーダー](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py) には参照の入力がないため、複製した CLIP の `tokenize_with_weights`（会話形式と書き起こし）、`_plan`（歌声を含む秒数）、`_run_stage`（`MUSIC_START` を基準にした歌声 ID を bfloat16 で `FlashLM.generate_stage` へ渡す）、`encode_token_weights`（公式の秒数計算前にコードを追加）を拡張します。重みは共有し、元の CLIP のメソッドは変更しません。
 - 音声トークナイザーは参照専用に LM を浅く複製し、`embed_tokens` から音声を含む埋め込みを渡します。ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、公式の `FlashLM.step` を1回呼びます。音声の各行がその場で更新され、正規化した最終行が戻り値と一致することを確認します。この前提が崩れた場合は停止します。
-- 参照用のバイパス LoRA が有効かを `step` の直前と各音源の変換直後に確認します。キャッシュの準備で CLIP が完全に降ろされた場合は1回だけ再読み込みし、ComfyUI の `loaded_models()` とキャッシュ側の `loaded_size()` でキャッシュが残っているかを確認します。LoRA かキャッシュを維持できなければ停止します。
+- 参照用のバイパス LoRA が有効かを `step` の直前と各音源の変換直後に確認します。音源ごとに150個のアダプターすべてが実行されたかも確認し、足りなければ対象の音源と実行数を示して停止します。キャッシュの準備で CLIP が完全に降ろされた場合は1回だけ再読み込みし、ComfyUI の `loaded_models()` とキャッシュ側の `loaded_size()` でキャッシュが残っているかを確認します。LoRA かキャッシュを維持できなければ停止します。
 - MS2 はチェックポイントのデコーダーを使います。[標準 KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が切り取りの長さを LATENT に保持します。必要な引数を渡せない場合や、参照情報の欠落、長さの不整合を検出した場合はエラーで停止します。
 - テストはこのリポジトリで `python -m unittest discover -s tests -v` を実行します。CPU 結合テストは ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定します。`ACE_BASELINE_DIR` に変更前の別のチェックアウトを指定すると、変更前・互換ノード・新構成の3通りを比較できます。テストは一時的な重みを作り、MS2 を合成音用の簡易処理に置き換え、縮小 LM の plan と ABC は固定のテキストを使います。
 
