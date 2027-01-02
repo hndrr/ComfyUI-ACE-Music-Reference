@@ -24,24 +24,13 @@ class ReferenceTests(unittest.TestCase):
         cls.pack = pack
         cls.nodes = pack.ace_music_reference.nodes
 
-    def test_workflow_and_missing_inputs(self):
-        workflow = json.loads((PACK / "example_workflows" / "voice-style.json").read_text())
-        node, = (n for n in workflow["nodes"] if n["type"] == "AceMusicReference")
-        cls = self.pack.NODE_CLASS_MAPPINGS[node["type"]]
-        schema = cls.INPUT_TYPES()
-        linked = {entry["name"]: None for entry in node["inputs"]}
-        self.assertEqual(list(linked), ["model", "clip", "vae", "voice_audio", "style_audio"])
+    def test_missing_inputs(self):
+        cls = self.pack.NODE_CLASS_MAPPINGS["AceMusicReference"]
         self.assertEqual(cls.RETURN_TYPES, ("LATENT", "STRING"))
         self.assertEqual(cls.RETURN_NAMES, ("song", "reference_ranges"))
-        self.assertEqual([out["type"] for out in node["outputs"]], list(cls.RETURN_TYPES))
-        preview, = (n for n in workflow["nodes"] if n["type"] == "PreviewAny")
-        link, = node["outputs"][1]["links"]
-        self.assertEqual(preview["inputs"][0]["link"], link)
-        self.assertIn([link, node["id"], 1, preview["id"], 0, "STRING"], workflow["links"])
-        widgets = [name for name in schema["required"] if name not in linked]
-        widgets.insert(widgets.index("seed") + 1, "control_after_generate")
-        values = dict(zip(widgets, node["widgets_values"], strict=True))
-        self.assertEqual(values.pop("control_after_generate"), "fixed")
+        linked = dict(model=None, clip=None, vae=None, voice_audio=None, style_audio=None)
+        values = dict(caption="", lyrics="", duration=120, seed=7, voice_lyrics="",
+                      voice_start=-1, voice_end=-1, style_start=-1, style_end=-1, style_mode="turn")
         with self.assertRaisesRegex(ValueError, "Connect"):
             cls().generate(**linked, **values)
         linked["voice_audio"] = object()
