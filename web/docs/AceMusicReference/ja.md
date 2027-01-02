@@ -1,7 +1,5 @@
 [ACE Music](https://acemusic.ai) で、歌声や曲調を参考に新しい曲を作ります。
 
-統合ノード **Voice & Style Reference** は引き続き使えます。保存済みのワークフローを作り直す必要はありません。
-
 ## 入力をつなぐ
 
 1. **Load Checkpoint** で ACE Music v1 Flash を選びます。

@@ -40,7 +40,7 @@ The [ACE Music v1 Flash Acceptable Use Policy (Exhibit A, item 2)](https://huggi
 - **turn** adds a previous example. Try this when using both recordings.
 - **both** applies both methods to the same style recording.
 
-To match the all-in-one **Voice & Style Reference** node, turn **generate missing ABC** on for voice and off for style alone.
+The recommended setting for **generate missing ABC** is **on** with a voice reference and **off** for style alone.
 
 For separate scoring:
 
