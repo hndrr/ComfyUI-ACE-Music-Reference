@@ -222,7 +222,7 @@ python -m unittest discover -s tests -v
 
 ComfyUI の ACE Music 内部 API を使います。
 
-**ComfyUI v0.50.0**・**PyTorch 2.10.0**・**NVIDIA L4** での動作確認は `AceMusicReference` のみの結果で、3ノード構成は CPU 上の合成データでの確認にとどまります。
+**ComfyUI v0.50.0**・**PyTorch 2.10.0**・**NVIDIA L4** での動作確認は、3ノード構成導入前の `AceMusicReference` のみに対する結果です。3ノード構成および現在の実装は CPU 上の合成データでの確認にとどまります。
 
 ### ライセンスとクレジット
 
