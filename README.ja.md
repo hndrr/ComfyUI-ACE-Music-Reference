@@ -14,11 +14,7 @@ ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調�
 
 ## インストール
 
-曲の生成まで行う統合ノード [ACE Music Flash · Voice & Style Reference](web/docs/AceMusicReference/ja.md) も引き続き使えます。保存済みのワークフローを作り直す必要はありません。
-
-**更新する場合**は、`ComfyUI/custom_nodes/ComfyUI-ACE-Music-Reference` で `git pull` を実行し、ComfyUI を再起動します。
-
-**初めてインストールする場合**は、ComfyUI の `main.py` があるフォルダーで次のコマンドを実行します。
+ComfyUI の `main.py` があるフォルダーで実行します。
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference

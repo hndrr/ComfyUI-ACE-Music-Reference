@@ -14,11 +14,7 @@ You can use either input on its own or select a different passage from each.
 
 ## Installation
 
-You can still generate songs with the all-in-one [ACE Music Flash · Voice & Style Reference](web/docs/AceMusicReference.md) node. Your saved workflows need no changes.
-
-**To update**, run `git pull` in `ComfyUI/custom_nodes/ComfyUI-ACE-Music-Reference` and restart ComfyUI.
-
-**For a new installation**, run the following command from the folder containing ComfyUI’s `main.py`.
+From the folder containing ComfyUI’s `main.py`, run:
 
 ```sh
 git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/ComfyUI-ACE-Music-Reference
