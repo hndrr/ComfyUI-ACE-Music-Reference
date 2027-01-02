@@ -250,7 +250,7 @@ The original standalone implementation was verified on **ComfyUI v0.50.0**, **Py
 
 ### License and credits
 
-Copyright (C) 2027 hndrr
+Copyright (C) 2027 hndr
 
 The code in this repository is licensed under [Apache-2.0](LICENSE).
 

@@ -243,7 +243,7 @@ ComfyUI の ACE Music 内部 API を使います。
 
 ### ライセンスとクレジット
 
-Copyright (C) 2027 hndrr
+Copyright (C) 2027 hndr
 
 このリポジトリのコードは [Apache-2.0](LICENSE) で配布します。
 
