@@ -5,7 +5,9 @@
 1. 参照付き `CLIP` を使った **ACE Music Flash Generate Music** の `CONDITIONING` を直接つなぎます。
 2. 同じ `CONDITIONING` を KSampler の **positive** と **negative** に渡し、**CFG 1** にします。
 3. このノードの **LATENT** を KSampler の **latent_image** に、チェックポイントの `MODEL` を **model** につなぎます。
-4. Generate Music と同じ seed を使い、**15ステップ**、**ab3**、**simple**、**denoise 1** にします。
+4. KSampler の推奨設定は次のとおりです。
+   - Generate Music と同じ固定 seed
+   - **15ステップ**、**ab3**、**simple**、**denoise 1**
 5. 出力を **ACE Music Flash Trim Reference** に渡します。
 
 ## 注意点

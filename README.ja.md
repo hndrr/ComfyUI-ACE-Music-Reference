@@ -112,7 +112,7 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 
 plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generate Music** で設定します。
 
-- 歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
+- **generate missing ABC** は、歌声を参照するときはオン、曲調だけを参照するときはオフを推奨します。
 - 楽譜を別に作る場合は、次の手順で接続します。
   1. **ACE Music Flash Generate ABC**（`AceMusicFlashGenerateABC`）に同じ参照付き `CLIP` と曲の設定を渡します。
   2. 出力の `abc` を Generate Music の `abc` につなぎます。
@@ -174,9 +174,7 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 ## 内部の接続とテスト
 
 > [!NOTE]
-> 3ノード構成は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
->
-> GPU・本物の重みでの実行、デコード後の音質、VRAM 使用量は未確認です。
+> 3ノード構成の自動テストは、CPU 上で合成音と縮小モデルを使って実行します。
 
 ### 内部の接続方法
 
@@ -213,7 +211,7 @@ python -m unittest discover -s tests -v
 ```
 
 - CPU 結合テストは、ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定します。
-- `ACE_BASELINE_DIR` に別のバージョンをチェックアウトしたフォルダーを指定すると、両バージョンの結果と現在の3ノード構成を比較できます。
+- 現在の3ノード構成の出力と、曲の生成まで行う統合ノード `AceMusicReference` の出力を比較します。`ACE_BASELINE_DIR` にこのリポジトリの別の版をチェックアウトしたフォルダーを指定すると、その版の統合ノードの出力も比較します。
 - テストは一時的な重みを作り、MS2 を合成音用の簡易処理に置き換え、縮小 LM の plan と ABC は固定のテキストを使います。
 
 ## 対応環境とライセンス
@@ -222,7 +220,13 @@ python -m unittest discover -s tests -v
 
 ComfyUI の ACE Music 内部 API を使います。
 
-**ComfyUI v0.50.0**・**PyTorch 2.10.0**・**NVIDIA L4** での動作確認は、3ノード構成導入前の `AceMusicReference` のみに対する結果です。3ノード構成および現在の実装は CPU 上の合成データでの確認にとどまります。
+**NVIDIA L4** 上で **ComfyUI v0.50.0** と **INT8** の重みを使い、3ノード構成で曲を生成して試聴しました（[Issue #5](https://github.com/hndrr/ComfyUI-ACE-Music-Reference/issues/5)）。
+
+- **歌声と曲調**を併用し、Generate ABC の楽譜と構成を渡すと、冒頭に参照の歌声は残らず、新しい歌詞が聞き取れました。
+- **歌声のみ**では、同じ参照区間で5回再試行しても早期終了が続き、音声を出力せずに停止した例があります。
+- **曲調のみ**で試聴した8秒間は伴奏だけでした。
+
+歌声か曲調の片方だけを参照して新しい歌詞が聞き取れるか、別のバイパス LoRA を併用できるか、ブラウザのテンプレート一覧に `voice-style-3node` が表示されて開けるかは未確認です。
 
 ### ライセンスとクレジット
 

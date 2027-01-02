@@ -114,7 +114,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 
 **ACE Music Flash Generate Music** controls the plan, ABC, sampling parameters, and loop depth.
 
-- Enable **generate missing ABC** with vocals and disable it for style alone.
+- The recommended setting for **generate missing ABC** is **on** with a voice reference and **off** for style alone.
 - To create the score separately, follow these steps.
   1. Pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
   2. Connect its `abc` output to the `abc` input on Generate Music.
@@ -135,7 +135,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 2. Connect the checkpoint `MODEL` to **KSampler**.
 3. Connect **Reference Latent** to `latent_image`.
 
-   Recommended KSampler settings:
+   **Recommended KSampler settings**
    - Same fixed seed as Generate Music
    - **15 steps**, **ab3**, **simple**, **denoise 1**
 4. Send the sampled `LATENT` through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint `VAE`.
@@ -179,9 +179,7 @@ Changing the seed by just 1 reuses five of the six music seeds.
 ## Integration and tests
 
 > [!NOTE]
-> The 3-node workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models.
->
-> GPU execution, real weights, decoded sound quality, and VRAM use remain unverified for this change.
+> Automated tests for the 3-node workflow run on CPU with synthetic audio and reduced models.
 
 ### How it integrates
 
@@ -220,7 +218,7 @@ python -m unittest discover -s tests -v
 ```
 
 - For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies.
-- Set `ACE_BASELINE_DIR` to a separate checkout to compare **Voice & Style Reference** in both checkouts with the current 3-node workflow.
+- The test compares the outputs of the current 3-node workflow and the all-in-one song generation node (`AceMusicReference`). Set `ACE_BASELINE_DIR` to a checkout of another version of this repository to include that version’s all-in-one node in the comparison.
 - Tests create local temporary weights, use a synthetic MS2 substitute, and supply deterministic plan and ABC text to the reduced LM.
 
 ## Compatibility and credits
@@ -229,7 +227,13 @@ python -m unittest discover -s tests -v
 
 This node uses ComfyUI’s internal ACE Music APIs.
 
-**ComfyUI v0.50.0**, **PyTorch 2.10.0**, and **NVIDIA L4** verification covers only the `AceMusicReference` implementation from before the 3-node workflow was added; the 3-node workflow and current implementation have only been checked on CPU with synthetic inputs.
+[Issue #5](https://github.com/hndrr/ComfyUI-ACE-Music-Reference/issues/5) records generation and listening tests of the 3-node workflow with **ComfyUI v0.50.0** and **INT8** weights on an **NVIDIA L4**.
+
+- **Voice and style together.** With the score and plan from Generate ABC, the new lyrics were audible and no reference vocals remained at the start of the song.
+- **Voice only.** In one test, generation ended early even after five retries with the same passage. The workflow stopped without producing audio.
+- **Style only.** The eight-second sample contained only accompaniment.
+
+Pending checks include whether the new lyrics are audible with either reference alone, whether another bypass LoRA works alongside the reference LoRA, and whether `voice-style-3node` appears and opens in the browser’s template list.
 
 ### License and credits
 
