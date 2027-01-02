@@ -1,4 +1,4 @@
-[ACE Music](https://acemusic.ai) の参照部分をマスクした音声の潜在表現を、標準の **KSampler** 用に用意します。
+[ACE Music](https://acemusic.ai) の参照部分をマスクした音声の潜在表現を、**KSampler** 用に用意します。
 
 ## 接続
 

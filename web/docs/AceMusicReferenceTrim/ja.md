@@ -2,7 +2,7 @@
 
 ## 接続
 
-1. **ACE Music Flash Reference Latent** を使った標準 **KSampler** の出力を **samples** につなぎます。
+1. **ACE Music Flash Reference Latent** を使った **KSampler** の出力を **samples** につなぎます。
 2. **song** とチェックポイントの `VAE` を **VAE Decode Audio** に渡し、**Save Audio (Advanced)** で保存します。
 
 ## 注意点

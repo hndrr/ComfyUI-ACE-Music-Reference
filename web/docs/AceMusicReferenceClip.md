@@ -1,4 +1,4 @@
-Use a vocal stem, a style recording, or both with the built-in [ACE Music](https://acemusic.ai) Flash nodes.
+Use a vocal stem, a style recording, or both with ComfyUI’s [ACE Music](https://acemusic.ai) Flash nodes (`TextEncodeAceMusicFlash` and `KSampler`).
 
 ## Connect
 
