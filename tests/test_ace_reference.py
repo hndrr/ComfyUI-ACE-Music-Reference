@@ -152,6 +152,25 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(meta["caption"], "A ballad\nbpm: slow")
         self.assertEqual(follow(plan, "Q:120\nK:Am\nM:6/8", plan)[0], plan)
 
+    def test_plan_kept_if_edit_would_break_yaml(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        plan = "<think>\nkeyscale: &key C major\ncaption: *key\nbpm: 90\n</think>"
+        updated, meta = follow(plan, "Q:86\nK:G", "")
+        self.assertEqual(updated, plan)
+        self.assertEqual(meta, {"keyscale": "C major", "caption": "C major", "bpm": 90})
+
+    def test_only_initial_abc_header_sets_the_plan(self):
+        read = self.pack.ace_music_reference.reference.score_metas
+        for score, expected in (
+            ("M:4/4\nK:C\nz|\nQ:1/4=60", {"timesignature": "4", "keyscale": "C major"}),
+            ("M:C\nK:C\nz|\nM:3/4", {"keyscale": "C major"}),
+            ("K:Ddor\nz|\nK:F", {}),
+            ("X:1\r\n% comment\r\nQ:86\r\nK:\r\nM:3/4\r\nK:F", {"bpm": 86}),
+            ("M:6/8\nz|\nQ:60\nK:G", {"timesignature": "6"}),
+        ):
+            with self.subTest(score=score):
+                self.assertEqual(read(score), expected)
+
     def test_plan_limit_and_range_output(self):
         reference = self.pack.ace_music_reference.reference
         plan = Mock(return_value=("plan", {}))

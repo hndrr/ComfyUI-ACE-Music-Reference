@@ -89,6 +89,18 @@ def style_prompt(tokenize, chat, codes, mode):
 
 def score_metas(abc):
     """Read ABC headers in the units and spelling used by the Flash plan."""
+    # The first K: ends the tune header, even when its mode is unsupported.
+    # If K: is missing, stop at the first line of music.
+    header = []
+    for line in abc.splitlines():
+        if not line.strip() or line.startswith("%"):
+            continue
+        if not re.match(r"[A-Za-z+]:", line):
+            break
+        header.append(line)
+        if line.startswith("K:"):
+            break
+    abc = "\n".join(header)
     metas = {}
     key = re.search(r"^K:[ \t]*([A-G])([#b]?)[ \t]*(m|min|minor|maj|major)?\s*$", abc, re.M)
     if key:
@@ -104,33 +116,46 @@ def score_metas(abc):
     return metas
 
 
-def replace_cot_field(plan, key, value):
+def replace_cot_field(body, key, value):
     # Use YAML spans so a wrapped caption, even one containing "bpm:", stays intact.
-    start = plan.index("<think>") + len("<think>")
-    end = plan.rindex("</think>")
-    node = yaml.compose(plan[start:end], Loader=yaml.SafeLoader)
+    node = yaml.compose(body, Loader=yaml.SafeLoader)
     matches = [(k, v) for k, v in node.value if k.value == key]
-    if len(matches) > 1:
-        raise ValueError(f"ACE Music Flash plan has duplicate {key} fields")
+    if len(matches) > 1 or node.flow_style:
+        # ComfyUI accepts duplicates with the last value winning. Rebuild the
+        # mapping when a single field edit would leave conflicting values.
+        fields = yaml.safe_load(body)
+        fields[key] = value
+        return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True).rstrip("\n")
     if not matches:
-        return plan[:end].rstrip() + f"\n{key}: {value}\n" + plan[end:]
+        return body + f"\n{key}: {value}"
     name, field = matches[0]
-    begin, finish = start + name.start_mark.index, start + field.end_mark.index
-    line_break = "\n" if plan[begin:finish].endswith("\n") else ""
-    return plan[:begin] + f"{key}: {value}{line_break}" + plan[finish:]
+    begin, finish = name.start_mark.index, field.end_mark.index
+    line_break = "\n" if body[begin:finish].endswith("\n") else ""
+    return body[:begin] + f"{key}: {value}{line_break}" + body[finish:]
 
 
 def plan_following_score(plan, score, supplied, meta=None):
     """Keep the music prefix and DiT metadata in sync, respecting supplied fields."""
+    # Parse exactly the text accepted by Flash, including plans without an opening tag.
+    body = plan.removeprefix("<think>").removesuffix("</think>").strip()
     if meta is None:
-        meta = yaml.safe_load(plan.removeprefix("<think>").removesuffix("</think>").strip())
-    given = set(meta) if supplied.strip() else set()
-    for key, value in score_metas(score).items():
-        if key in given or str(meta.get(key)) == str(value):
-            continue
-        plan = replace_cot_field(plan, key, value)
-        meta[key] = value
-    return plan, meta
+        meta = yaml.safe_load(body)
+    given = {k for k, v in meta.items() if v not in (None, "", "N/A")} if supplied.strip() else set()
+    changes = {k: v for k, v in score_metas(score).items() if k not in given and str(meta.get(k)) != str(v)}
+    if not changes:
+        return plan, meta
+    updated = body
+    try:
+        for key, value in changes.items():
+            updated = replace_cot_field(updated, key, value)
+        parsed = yaml.safe_load(updated)
+    except yaml.YAMLError:
+        # A span edit can invalidate an anchor or a document boundary. Keep
+        # both consumers on the plan that already passed Flash's validation.
+        return plan, meta
+    if not isinstance(parsed, dict) or any(str(parsed.get(k)) != str(v) for k, v in changes.items()):
+        return plan, meta
+    return plan.replace(body, updated, 1), meta | changes
 
 
 def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):

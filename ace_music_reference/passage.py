@@ -12,7 +12,7 @@ SECONDS = 20
 SHORTEST = 3
 SILENCE_FRAMES = 26  # one second, in the pairs of frames the DiT works on
 FADE = SAMPLE_RATE // 50
-# Levels are measured every 10 ms. A pause is 0.3 s at least 25 dB below the loud passages.
+# Automatic selection measures levels every 10 ms.
 HOP = SAMPLE_RATE // 100
 PAUSE = 30
 ROOM = 8  # for the last sound to die away
@@ -27,6 +27,22 @@ def levels(audio) -> np.ndarray:
 
 def activity(level):
     return level > max(np.percentile(level, 90) - QUIET_DB, -60)
+
+
+def manual_voice_pairs(wave, rate, start, end):
+    # Sample rounding can admit a pair past the requested end. Allow one
+    # floating-point step for an exact boundary like 1.1 + 3.04.
+    limit = math.nextafter(end, math.inf) - start
+    pairs = int(limit * FRAME_RATE / 2)
+    # Only a constant suffix on every channel is unambiguously silent, even
+    # with a DC offset. Check the original samples before resampling or rounding.
+    different = np.any(wave != wave[:, -1:], axis=0)
+    tail = int(np.argmax(different[::-1]))  # Zero also leaves an entirely flat clip alone.
+    if tail * 100 >= PAUSE * rate:
+        last = (len(different) - tail) / rate
+        minimum = (SHORTEST * FRAME_RATE + 1) // 2
+        pairs = min(pairs, max(minimum, round((last + ROOM / 100) * FRAME_RATE / 2)))
+    return pairs
 
 
 def window(audio, kind: str, start: float | None = None) -> tuple[int, int]:
@@ -101,9 +117,8 @@ def select(audio, kind, start, end):
         if not (0 <= start and SHORTEST <= round(end - start, 2) <= SECONDS and end <= wave.shape[-1] / rate):
             raise ValueError(f"Specify a {SHORTEST}–{SECONDS} second {kind} range within the recording")
         wave = wave[:, round(start * rate):round(end * rate)]
-    if rate != SAMPLE_RATE:
-        wave = torchaudio.functional.resample(wave, rate, SAMPLE_RATE)
-    data = wave.expand(2, -1).T.numpy()
+    sampled = wave if rate == SAMPLE_RATE else torchaudio.functional.resample(wave, rate, SAMPLE_RATE)
+    data = sampled.expand(2, -1).T.numpy()
     if end == -1:
         begin, stop = window(data, kind, None if start == -1 else start)
     else:
@@ -111,17 +126,7 @@ def select(audio, kind, start, end):
         pair = 2 * SAMPLES_PER_FRAME
         pairs = len(data) // pair
         if kind == "voice":
-            # Sample rounding can admit a pair just past the requested end.
-            # Allow one floating-point step for an exact boundary like 1.1 + 3.04.
-            limit = math.nextafter(end, math.inf) - start
-            pairs = min(pairs, int(limit * FRAME_RATE / 2))
-            # Inspect the full requested range, including any final partial pair.
-            active = activity(levels(data))
-            singing = np.flatnonzero(active)
-            last = int(singing[-1]) + 1 if len(singing) else 0
-            if last and len(active) - last >= PAUSE:
-                minimum = (SHORTEST * FRAME_RATE + 1) // 2
-                pairs = min(pairs, max(minimum, round((last + ROOM) * HOP / pair)))
+            pairs = min(pairs, manual_voice_pairs(wave.numpy(), rate, start, end))
         stop = pairs * pair
     selected = clip(data, begin, stop)
     if not np.isfinite(selected).all() or np.abs(selected).max() < 1e-3:

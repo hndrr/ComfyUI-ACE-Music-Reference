@@ -159,6 +159,24 @@ class FlashCPU(unittest.TestCase):
         self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 4.04))
         self.assertEqual(passage.select(audio, "voice", 1, 4)[1:], (1, 3.96))
 
+    def test_manual_voice_keeps_soft_endings(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        for peak, drop in ((1, 28), (0.003, 12), (1, 70)):
+            with self.subTest(peak=peak, drop=drop):
+                wave = self.voice["waveform"].repeat(1, 1, 2) * peak
+                wave[..., 6 * rate:] *= 10 ** (-drop / 20)
+                audio = {"waveform": wave, "sample_rate": rate}
+                selected, first, last = passage.select(audio, "voice", 1, 8)
+                self.assertEqual((first, last), (1, 7.96))
+                self.assertTrue(torch.equal(selected[0, 6 * rate:6 * rate + 100], wave[0, 0, 7 * rate:7 * rate + 100]))
+                wave[..., round(7.56 * rate):] = 0
+                self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 7.64))
+        # Even one channel changing after the last complete frame pair rules out silence.
+        stereo = wave.repeat(1, 2, 1)
+        stereo[0, 1, round(8.99 * rate) - 1] = 0.0001
+        self.assertEqual(passage.select(dict(audio, waveform=stereo), "voice", 1, 8.99)[1:], (1, 8.92))
+
     def test_abc_plan_and_settings(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
         score = "X:1\nM:6/8\nQ:3/8=80\nK:Bb minor\nz|\n"
@@ -231,6 +249,66 @@ class FlashCPU(unittest.TestCase):
                     self.assertIn("# Caption\ntest\n", caption)
                     self.assertIn("# Languages\nja\n\n# Lyric\nnew lyrics", lyrics)
                     self.assertNotIn("test voice", lyrics)
+
+    def test_generated_plan_variants_in_abc_and_music(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+        score = "X:1\nQ:1/4=86\nK:G\nz|\n"
+        self.enterContext(patch.object(self.lm, "score", (score + "</abc>").encode()))
+        generate = self.lm.generate_stage
+
+        def stage(prefix, limit, stage, *args, **kwargs):
+            if stage == "plan":
+                return list(plan.encode())
+            return generate(prefix, limit, stage, *args, **kwargs)
+
+        self.enterContext(patch.object(self.lm, "generate_stage", stage))
+        dit = self.clip.tokenizer.dit
+        encode = self.enterContext(patch.object(dit, "encode", wraps=dit.encode))
+        for fields in ("<think>\nbpm: 90\nbpm: 91", "bpm: 90", "  bpm: 90\nbpm: 91"):
+            plan = fields + "\ncaption: test\nduration: 4.12\n</think>"
+            with self.subTest(fields=fields):
+                abc, updated = ABC.execute(ref, "caption", "new lyrics", 0.12, 7)
+                self.assertEqual(abc, score)
+                self.assertEqual(updated.count("bpm:"), 1)
+                self.assertIn("bpm: 86\n", updated)
+                encode.reset_mock()
+                Music.execute(ref, "caption", "new lyrics", 0.12, 7, abc=score)
+                prompt = bytes(i for i in self.lm.calls[-1][1] if i < 256).decode()
+                self.assertIn(updated + "\n</think>", prompt)
+                self.assertIn("- bpm: 86\n", encode.call_args_list[0].args[0])
+
+    def test_supplied_plan_only_overrides_with_values(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+        score = "M:3/4\nQ:1/4=86\nK:G\nz|\n"
+        dit = self.clip.tokenizer.dit
+        encode = self.enterContext(patch.object(dit, "encode", wraps=dit.encode))
+        for supplied, expected in (
+            ("bpm:\nkeyscale: N/A\ntimesignature: ''", ("bpm: 86", "keyscale: G major", "timesignature: 3")),
+            ("bpm: 99\nkeyscale: A minor\ntimesignature: 4", ("bpm: 99", "keyscale: A minor", "timesignature: 4")),
+        ):
+            with self.subTest(supplied=supplied):
+                encode.reset_mock()
+                mode = {"plan_mode": "use supplied plan", "plan": "caption: x\n" + supplied}
+                Music.execute(ref, "caption", "new lyrics", 0.12, 7, abc=score, plan_mode=mode)
+                prompt = bytes(i for i in self.lm.calls[-1][1] if i < 256).decode()
+                for field in expected:
+                    self.assertIn(field + "\n", prompt)
+                    self.assertIn("- " + field + "\n", encode.call_args_list[0].args[0])
+
+    def test_abc_dit_uses_reference_execution_device(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=False))
+        encoder = ref.cond_stage_model
+        original = self.clip.cond_stage_model
+        device = torch.device("cpu:0")  # Distinguishable from the original unindexed CPU.
+        encoder.set_clip_options({"execution_device": device})
+        self.assertNotEqual(original.execution_device, device)
+        tokens = ref.tokenize("caption", duration=0.12, plan="caption: test", abc="K:C\nz|")
+        with patch.object(type(encoder), "encode_token_weights", autospec=True,
+                          side_effect=type(encoder).encode_token_weights) as encode:
+            encoder.encode_token_weights(tokens)
+        encode.assert_called_once()
+        self.assertEqual(encode.call_args.args[0].execution_device, device)
+        self.assertNotEqual(original.execution_device, device)
 
     def test_voice_retries_only_music(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())

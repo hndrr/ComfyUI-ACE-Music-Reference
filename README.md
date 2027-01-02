@@ -88,8 +88,9 @@ Connect one or both recordings, and disconnect any unused input.
 - Connect `reference_ranges` to **Preview as Text** to check the actual range after alignment to 0.08-second increments, excluding the separator.
 
 For vocals, a manual `voice_end` sets an upper limit.
-If the passage ends with at least 0.3 seconds of quiet, the node keeps about 0.08 seconds after the last sung phrase, subject to the minimum length.
-It keeps `voice_start` and all pauses between phrases. Style passages are unchanged.
+The node shortens the passage only when it ends with at least 0.3 seconds of digital silence (the sample value stays constant in each channel).
+It leaves about 0.08 seconds after the last sound, subject to the minimum length. Even soft singing or background noise prevents trimming.
+The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 **Vocal transcript**
 
@@ -131,8 +132,10 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 With the reference `CLIP`, **Generate ABC** returns a plan that follows the score’s tempo (`Q:`, in quarter notes per minute), key (`K:`), and meter numerator (`M:`).
 **Generate Music** does the same for a connected score or one it generates itself.
 
-Values you set in a supplied plan take priority.
-Missing or unrecognized headers leave the corresponding plan fields unchanged.
+Only the initial ABC header through the first `K:` line sets these values. Changes later in the score do not affect the plan.
+Missing or unrecognized header fields leave the corresponding plan values unchanged.
+Values in a supplied plan take priority. The header fills fields left blank or set to an empty string, YAML `null`, or `N/A`.
+If applying the changes would break the YAML, both nodes keep the original plan.
 
 > [!WARNING]
 > **ABC for a voice reference**
