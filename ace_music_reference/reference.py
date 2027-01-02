@@ -6,6 +6,7 @@
 import copy
 import inspect
 import logging
+import math
 import re
 
 import yaml
@@ -111,9 +112,28 @@ def score_metas(abc):
         metas["timesignature"] = metre[1]
     tempo = re.search(r"^Q:[ \t]*(?:([1-9]\d*)/([1-9]\d*)[ \t]*=[ \t]*)?(\d+(?:\.\d+)?)\s*$", abc, re.M)
     if tempo:
-        bpm = float(tempo[3]) * (4 * int(tempo[1]) / int(tempo[2]) if tempo[1] else 1)
-        metas["bpm"] = int(bpm) if bpm.is_integer() else round(bpm, 1)
+        try:
+            bpm = float(tempo[3]) * (4 * int(tempo[1]) / int(tempo[2]) if tempo[1] else 1)
+        except (OverflowError, ValueError):
+            return metas  # The note value cannot be represented.
+        bpm = int(bpm) if bpm.is_integer() else round(bpm, 1)
+        if math.isfinite(bpm) and bpm > 0:
+            metas["bpm"] = bpm
     return metas
+
+
+def block_plan(plan):
+    # Flash inserts a top-level duration line. A flow mapping must be expanded
+    # before that edit, or the new field would fall outside the closing brace.
+    body = plan.strip().removeprefix("<think>").removesuffix("</think>").strip()
+    try:
+        node = yaml.compose(body, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return plan  # Let Flash replace duration before validating the supplied text.
+    if not isinstance(node, yaml.MappingNode) or not node.flow_style:
+        return plan
+    fields = yaml.safe_load(body)
+    return yaml.safe_dump(fields, sort_keys=False, allow_unicode=True) if fields else "<think></think>"
 
 
 def replace_cot_field(body, key, value):
@@ -140,6 +160,8 @@ def plan_following_score(plan, score, supplied, meta=None):
     body = plan.removeprefix("<think>").removesuffix("</think>").strip()
     if meta is None:
         meta = yaml.safe_load(body)
+    if not isinstance(meta, dict):
+        return plan, meta
     given = {k for k, v in meta.items() if v not in (None, "", "N/A")} if supplied.strip() else set()
     changes = {k: v for k, v in score_metas(score).items() if k not in given and str(meta.get(k)) != str(v)}
     if not changes:
@@ -181,9 +203,11 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     def with_reference(text, return_word_ids=False, lyrics="", duration=30.0, **kwargs):
         words = prompt_lyrics(text, lyrics, voice_lyrics, ranges)
         tokens = tokenize(text, return_word_ids, lyrics=words, duration=duration, **kwargs)
-        required = {"chat", "lyrics", "duration", "tokenizer", "sampling", "loop_depth"}
+        required = {"chat", "lyrics", "duration", "tokenizer", "sampling", "loop_depth", "plan", "abc", "use_abc"}
         if not isinstance(tokens, dict) or not required <= tokens.keys() or not isinstance(tokens["chat"], str):
             raise RuntimeError(f"{INCOMPATIBLE} Unexpected tokenizer result.")
+        if tokens["plan"]:
+            tokens["plan"] = block_plan(tokens["plan"])
         tokens["lyrics"] = lyrics  # Only the LM sees the transcript. The DiT sings the new words.
         if "style" in refs:
             tokens["chat"] = style_prompt(tokenize, tokens["chat"], refs["style"][1], style_mode)
@@ -240,9 +264,15 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     def generate_abc(tokens, *args, **kwargs):
         # Leave the token limit, sampling and incomplete-bar handling to Generate ABC.
         ids = generate(tokens, *args, **kwargs)
+        if not tokens["use_abc"]:
+            return ids
         codec = tokens["tokenizer"].lm
         text = codec.decode(ids, skip_special_tokens=False)
-        plan, score = text.split("\n<abc>\n", 1)
+        # Match Generate ABC's full boundary so a caption can contain an <abc> line.
+        body, boundary, score = text.partition("</think>\n<abc>\n")
+        if not boundary:
+            return ids
+        plan = body + "</think>"
         followed, _ = plan_following_score(plan, score.removesuffix("</abc>"), tokens["plan"])
         if followed == plan:
             return ids

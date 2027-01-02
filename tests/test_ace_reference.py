@@ -154,6 +154,8 @@ class ReferenceTests(unittest.TestCase):
 
     def test_plan_kept_if_edit_would_break_yaml(self):
         follow = self.pack.ace_music_reference.reference.plan_following_score
+        for text in ("<think>\n</think>", "<think>\n# comment\n</think>"):
+            self.assertEqual(follow(text, "K:G", text), (text, None))
         plan = "<think>\nkeyscale: &key C major\ncaption: *key\nbpm: 90\n</think>"
         updated, meta = follow(plan, "Q:86\nK:G", "")
         self.assertEqual(updated, plan)
@@ -171,13 +173,23 @@ class ReferenceTests(unittest.TestCase):
             with self.subTest(score=score):
                 self.assertEqual(read(score), expected)
 
+    def test_unusable_tempo_leaves_plan_bpm_intact(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        plan = "<think>\ncaption: test\nbpm: 112\n</think>"
+        for tempo in ("0", "1/4=0", "1/4=0.0", "1/100=1", "9" * 400, "9" * 400 + "/4=1", "9" * 4500 + "/4=1"):
+            with self.subTest(tempo=tempo[:12], length=len(tempo)):
+                updated, meta = follow(plan, f"Q:{tempo}\nK:G\nz|", "")
+                self.assertIn("bpm: 112\n", updated)
+                self.assertEqual(meta["bpm"], 112)
+                self.assertEqual(meta["keyscale"], "G major")
+
     def test_plan_limit_and_range_output(self):
         reference = self.pack.ace_music_reference.reference
         plan = Mock(return_value=("plan", {}))
         clip = SimpleNamespace(
             clone=SimpleNamespace,
             tokenizer=SimpleNamespace(tokenize_with_weights=lambda text, ids, **kw: dict(
-                kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2)),
+                kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2, plan="", abc="", use_abc=True)),
             cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), generate=Mock(), encode_token_weights=Mock()),
         )
         codes = np.zeros(526, dtype=np.int64)

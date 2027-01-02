@@ -12,7 +12,7 @@ SECONDS = 20
 SHORTEST = 3
 SILENCE_FRAMES = 26  # one second, in the pairs of frames the DiT works on
 FADE = SAMPLE_RATE // 50
-# Automatic selection measures levels every 10 ms.
+# Measure levels every 10 ms.
 HOP = SAMPLE_RATE // 100
 PAUSE = 30
 ROOM = 8  # for the last sound to die away
@@ -29,17 +29,22 @@ def activity(level):
     return level > max(np.percentile(level, 90) - QUIET_DB, -60)
 
 
-def manual_voice_pairs(wave, rate, start, end):
+def manual_voice_pairs(wave, start, end):
     # Sample rounding can admit a pair past the requested end. Allow one
     # floating-point step for an exact boundary like 1.1 + 3.04.
     limit = math.nextafter(end, math.inf) - start
     pairs = int(limit * FRAME_RATE / 2)
-    # Only a constant suffix on every channel is unambiguously silent, even
-    # with a DC offset. Check the original samples before resampling or rounding.
-    different = np.any(wave != wave[:, -1:], axis=0)
-    tail = int(np.argmax(different[::-1]))  # Zero also leaves an entirely flat clip alone.
-    if tail * 100 >= PAUSE * rate:
-        last = (len(different) - tail) / rate
+    # Work back from the requested end, including the last partial frame pair.
+    # Variance is the mean square after removing each channel's DC offset.
+    channels, samples = wave.shape
+    frames = wave[:, samples % HOP:].reshape(channels, -1, HOP)
+    power = frames.var(axis=2).max(axis=0)
+    level = 10 * np.log10(np.maximum(power, 1e-20))
+    # Both limits must hold. The relative limit protects quiet recordings.
+    threshold = min(-70, np.percentile(level, 90) - 45)
+    tail = int(np.argmax(level[::-1] > threshold))
+    if tail >= PAUSE:
+        last = (samples - tail * HOP) / SAMPLE_RATE
         minimum = (SHORTEST * FRAME_RATE + 1) // 2
         pairs = min(pairs, max(minimum, round((last + ROOM / 100) * FRAME_RATE / 2)))
     return pairs
@@ -126,7 +131,7 @@ def select(audio, kind, start, end):
         pair = 2 * SAMPLES_PER_FRAME
         pairs = len(data) // pair
         if kind == "voice":
-            pairs = min(pairs, manual_voice_pairs(wave.numpy(), rate, start, end))
+            pairs = min(pairs, manual_voice_pairs(sampled.numpy(), start, end))
         stop = pairs * pair
     selected = clip(data, begin, stop)
     if not np.isfinite(selected).all() or np.abs(selected).max() < 1e-3:

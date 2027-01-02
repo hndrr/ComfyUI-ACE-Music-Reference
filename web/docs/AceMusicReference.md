@@ -43,8 +43,9 @@ Times are in seconds from the start of each file:
 Set both times to match the words in `voice_lyrics`.
 
 For vocals, a manual `voice_end` sets an upper limit.
-The node shortens the passage only when it ends with at least 0.3 seconds of digital silence (the sample value stays constant in each channel).
-It leaves about 0.08 seconds after the last sound, subject to the minimum length. Even soft singing or background noise prevents trimming.
+The node trims near-silence only if it lasts at least 0.3 seconds at the end. It leaves about 0.08 seconds after the last sound, subject to the minimum length.
+Every 10 ms, the node removes the DC offset for measurement and uses the louder channel’s RMS level. To count as silence, the level must be at or below −70 dBFS and at least 45 dB below the passage’s 90th-percentile level.
+This allows faint noise or dither in the tail while protecting soft endings in quiet recordings.
 The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 ## Style mode
@@ -59,7 +60,7 @@ The start time (`voice_start`), pauses between phrases, and style passages stay 
 - Keep `seed` fixed to compare references.
 
 With vocals, the node reads the tempo, key, and meter numerator from the generated ABC header through the first `K:` line.
-Later changes in the score and missing or unrecognized fields leave the song plan unchanged.
+The node ignores changes later in the score, missing or unrecognized fields, and tempos that are nonfinite or round to zero.
 
 With a voice reference, a stop token in the first second of new music triggers up to five retries.
 Each retry increments only the music seed by one.

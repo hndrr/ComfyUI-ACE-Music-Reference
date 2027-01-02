@@ -16,8 +16,9 @@ Use a vocal stem, a style recording, or both with ComfyUI’s [ACE Music](https:
 - Displayed ranges follow the actual 0.08-second alignment and exclude the separator.
 
 For vocals, a manual `voice_end` sets an upper limit.
-The node shortens the passage only when it ends with at least 0.3 seconds of digital silence (the sample value stays constant in each channel).
-It leaves about 0.08 seconds after the last sound, subject to the minimum length. Even soft singing or background noise prevents trimming.
+The node trims near-silence only if it lasts at least 0.3 seconds at the end. It leaves about 0.08 seconds after the last sound, subject to the minimum length.
+Every 10 ms, the node removes the DC offset for measurement and uses the louder channel’s RMS level. To count as silence, the level must be at or below −70 dBFS and at least 45 dB below the passage’s 90th-percentile level.
+This allows faint noise or dither in the tail while protecting soft endings in quiet recordings.
 The start time (`voice_start`), pauses between phrases, and style passages stay unchanged.
 
 ### Vocal transcript
@@ -51,9 +52,9 @@ With the reference `CLIP`, **Generate ABC** returns a plan that follows the scor
 **Generate Music** does the same for a connected score or one it generates itself.
 
 Only the initial ABC header through the first `K:` line sets these values. Changes later in the score do not affect the plan.
-Missing or unrecognized header fields leave the corresponding plan values unchanged.
+Missing or unrecognized header fields leave the corresponding plan values unchanged. The node ignores tempos that are nonfinite or round to zero.
 Values in a supplied plan take priority. The header fills fields left blank or set to an empty string, YAML `null`, or `N/A`.
-If applying the changes would break the YAML, both nodes keep the original plan.
+Both nodes accept a plan written on one line, such as `{caption: test, bpm: 88}`. If applying the score would break the YAML, they keep the original plan.
 
 **ABC for a voice reference**
 

@@ -2,6 +2,8 @@
 
 import asyncio
 import importlib.util
+import io
+from itertools import product
 import os
 from pathlib import Path
 import sys
@@ -13,6 +15,7 @@ if not os.environ.get("COMFYUI_DIR"):
 sys.path.insert(0, os.environ["COMFYUI_DIR"])
 
 import flash_fixture as fixture
+import av
 import execution
 import nodes
 import torch
@@ -162,7 +165,7 @@ class FlashCPU(unittest.TestCase):
     def test_manual_voice_keeps_soft_endings(self):
         passage = pack.ace_music_reference.passage
         rate = passage.SAMPLE_RATE
-        for peak, drop in ((1, 28), (0.003, 12), (1, 70)):
+        for peak, drop in ((1, 28), (0.5, 28), (0.5, 40), (0.5, 50), (0.003, 12), (0.002, 12), (0.01, 28)):
             with self.subTest(peak=peak, drop=drop):
                 wave = self.voice["waveform"].repeat(1, 1, 2) * peak
                 wave[..., 6 * rate:] *= 10 ** (-drop / 20)
@@ -172,10 +175,91 @@ class FlashCPU(unittest.TestCase):
                 self.assertTrue(torch.equal(selected[0, 6 * rate:6 * rate + 100], wave[0, 0, 7 * rate:7 * rate + 100]))
                 wave[..., round(7.56 * rate):] = 0
                 self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 7.64))
-        # Even one channel changing after the last complete frame pair rules out silence.
+
+    def test_manual_voice_tail_levels(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        wave = self.voice["waveform"].repeat(1, 1, 2) * 0.5
+        tail = wave[..., round(7.56 * rate):]
+        rng = torch.Generator().manual_seed(7)
+        dither = torch.rand(tail.shape, generator=rng) - torch.rand(tail.shape, generator=rng)
+        noise = torch.randn(tail.shape, generator=rng)
+        tone = tail.clone() / tail.square().mean().sqrt()
+        impulse = torch.zeros_like(tail)
+        impulse[..., round(1.43 * rate)] = 1
+        for name, signal, expected in (
+            ("silence", 0, 7.64),
+            ("16-bit dither", dither / 2**15, 7.64),
+            ("24-bit dither", dither / 2**23, 7.64),
+            ("-140 dBFS", noise * 1e-7, 7.64),
+            ("one 16-bit step", impulse / 2**15, 7.64),
+            ("one quiet sample", impulse * 0.0001, 7.64),
+            ("-80 dBFS with DC", 0.005 + noise * 1e-4, 7.64),
+            ("-75 dBFS leakage", tone * 10**(-75 / 20), 7.64),
+            ("-65 dBFS", noise * 10**(-65 / 20), 9),
+        ):
+            with self.subTest(name=name):
+                tail[:] = signal
+                audio = dict(self.voice, waveform=wave)
+                self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, expected))
+
+        # Only the right channel has a sound, in the final partial frame pair.
+        tail.zero_()
         stereo = wave.repeat(1, 2, 1)
-        stereo[0, 1, round(8.99 * rate) - 1] = 0.0001
-        self.assertEqual(passage.select(dict(audio, waveform=stereo), "voice", 1, 8.99)[1:], (1, 8.92))
+        stereo[0, 1, round(8.98 * rate):round(8.99 * rate)] = tone[0, 0, :passage.HOP] * 10**(-68 / 20)
+        self.assertEqual(passage.select(dict(self.voice, waveform=stereo), "voice", 1, 8.99)[1:], (1, 8.92))
+
+    def test_manual_voice_silence_thresholds(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        # Equal positive and negative samples give each window a known AC RMS.
+        signal = torch.tensor([1.0, -1.0]).repeat(5 * rate)[None, None]
+        for main_db, tail_db, expected in ((-10, -70, 7.64), (-10, -69.9, 9), (-40, -85, 7.64), (-40, -84.9, 9)):
+            with self.subTest(main_db=main_db, tail_db=tail_db):
+                wave = signal * 10**(main_db / 20)
+                end = round(7.56 * rate)
+                wave[..., end:] = signal[..., end:] * 10**(tail_db / 20)
+                self.assertEqual(passage.select(dict(self.voice, waveform=wave), "voice", 1, 9)[1:], (1, expected))
+
+    def test_manual_voice_after_lossy_compression(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        wave = self.voice["waveform"].repeat(1, 1, 2) * 0.5
+        tail = wave[..., round(7.56 * rate):]
+        noise = torch.randn(tail.shape, generator=torch.Generator().manual_seed(24)) * 1e-4
+        for fmt, codec in (("mp3", "libmp3lame"), ("mp4", "aac"), ("ogg", "libopus")):
+            for silent in (True, False):
+                with self.subTest(codec=codec, silent=silent):
+                    if codec not in av.codecs_available:
+                        self.skipTest(f"PyAV lacks {codec}")
+                    tail[:] = 0 if silent else noise
+                    buffer = io.BytesIO()
+                    with av.open(buffer, mode="w", format=fmt) as container:
+                        stream = container.add_stream(codec, rate=rate, layout="mono", bit_rate=128000)
+                        frame = av.AudioFrame.from_ndarray(wave[0].numpy(), format="fltp", layout="mono")
+                        frame.sample_rate, frame.pts = rate, 0
+                        for packet in stream.encode(frame):
+                            container.mux(packet)
+                        for packet in stream.encode(None):
+                            container.mux(packet)
+                    buffer.seek(0)
+                    with av.open(buffer) as container:
+                        decoded = torch.cat([torch.from_numpy(f.to_ndarray()) for f in container.decode(audio=0)], -1)
+                    audio = dict(self.voice, waveform=decoded[None])
+                    self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 7.64))
+
+    def test_voice_end_after_resampling(self):
+        passage = pack.ace_music_reference.passage
+        rate = 44100
+        wave = torch.sin(torch.arange(10 * rate) * (222 * 2 * torch.pi / rate))[None, None]
+        audio = {"waveform": wave, "sample_rate": rate}
+        # The two end times round to the same sample, but only one admits the last frame pair.
+        for end, expected in ((9.16, 9.16), (9.159999, 9.08)):
+            with self.subTest(end=end):
+                selected, first, last = passage.select(audio, "voice", 1, end)
+                self.assertEqual((first, last), (1, expected))
+                self.assertEqual(selected.shape[1], round((expected - 1) * passage.SAMPLE_RATE) +
+                                 passage.SILENCE_FRAMES * passage.SAMPLES_PER_FRAME)
 
     def test_abc_plan_and_settings(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
@@ -229,7 +313,7 @@ class FlashCPU(unittest.TestCase):
         encode = self.enterContext(patch.object(dit, "encode", wraps=dit.encode))
         for voice in (True, False):
             ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=voice))
-            for abc, supplied in (("", ""), (score, ""), (score, "bpm: 99\ncaption: test\nlanguage: ja")):
+            for abc, supplied in product(("", score), ("", "bpm: 99\ncaption: test\nlanguage: ja")):
                 with self.subTest(voice=voice, internal=not abc, supplied=bool(supplied)):
                     self.lm.calls.clear()
                     encode.reset_mock()
@@ -249,6 +333,68 @@ class FlashCPU(unittest.TestCase):
                     self.assertIn("# Caption\ntest\n", caption)
                     self.assertIn("# Languages\nja\n\n# Lyric\nnew lyrics", lyrics)
                     self.assertNotIn("test voice", lyrics)
+
+    def test_supplied_flow_and_empty_plans(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+        for supplied in ("<think>\n</think>", "# comment", "{}", "{caption: test, bpm: 88}"):
+            with self.subTest(supplied=supplied):
+                mode = {"plan_mode": "use supplied plan", "plan": supplied}
+                abc, plan = ABC.execute(ref, "caption", "new lyrics", 0.12, 7, plan_mode=mode)
+                self.assertIn("duration: 4.12", plan)
+                self.assertIn("keyscale: C major", plan)
+                if "bpm" in supplied:
+                    self.assertIn("bpm: 88", plan)
+                Music.execute(ref, "caption", "new lyrics", 0.12, 7, abc=abc, plan_mode=mode)
+                prompt = bytes(i for i in self.lm.calls[-1][1] if i < 256).decode()
+                self.assertIn(plan + "\n</think>", prompt)
+
+    def test_abc_marker_inside_quoted_caption(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=False))
+        supplied = 'caption: "first\n<abc>\nlast"\nbpm: 88'
+        mode = {"plan_mode": "use supplied plan", "plan": supplied}
+        abc, plan = ABC.execute(ref, "caption", "new lyrics", 0.12, 7, plan_mode=mode)
+        self.assertEqual(abc, "X:1\nK:C\nz|\n")
+        self.assertEqual(plan, supplied + "\nduration: 0.12\nkeyscale: C major")
+
+    def test_unchanged_abc_and_disabled_score(self):
+        ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=False))
+        supplied = "caption: test\nkeyscale: A minor"
+        mode = {"plan_mode": "use supplied plan", "plan": supplied}
+        codec = self.clip.tokenizer.lm
+        with patch.object(codec, "encode", wraps=codec.encode) as encode:
+            abc, plan = ABC.execute(ref, "caption", "new lyrics", 0.12, 7, plan_mode=mode)
+        self.assertEqual(plan, supplied + "\nduration: 0.12")
+        self.assertIn("K:C", abc)
+        # Flash encodes its output once. The reference must not re-encode the unchanged plan.
+        self.assertEqual(sum(call.args[0].endswith("</abc>") for call in encode.call_args_list), 1)
+        self.lm.calls.clear()
+        with patch.object(pack.ace_music_reference.reference, "plan_following_score") as follow:
+            Music.execute(ref, "caption", "new lyrics", 0.12, 7, use_abc=False, plan_mode=mode)
+        follow.assert_not_called()
+        self.assertEqual([call[0] for call in self.lm.calls], ["music"])
+
+    def test_generate_passes_through_non_score_output(self):
+        with patch.object(self.clip.cond_stage_model, "generate") as generate:
+            ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+        for use_abc, text in ((True, "plain output"), (False, "<think>\nbpm: 90\n</think>\n<abc>\nQ:86\nK:C\n</abc>")):
+            with self.subTest(use_abc=use_abc):
+                generate.return_value = list(text.encode())
+                tokens = ref.tokenize("caption", lyrics="new lyrics", use_abc=use_abc)
+                self.assertIs(ref.generate(tokens), generate.return_value)
+
+    def test_missing_score_token_keys_report_incompatibility(self):
+        original = self.clip.tokenizer.tokenize_with_weights
+
+        def missing(*args, **kwargs):
+            tokens = original(*args, **kwargs)
+            del tokens[key]
+            return tokens
+
+        for key in ("plan", "abc", "use_abc"):
+            with self.subTest(key=key), patch.object(self.clip.tokenizer, "tokenize_with_weights", missing):
+                ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
+                with self.assertRaisesRegex(RuntimeError, "Check the ComfyUI version"):
+                    ref.tokenize("caption", lyrics="new lyrics")
 
     def test_generated_plan_variants_in_abc_and_music(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
