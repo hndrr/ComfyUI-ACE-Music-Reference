@@ -229,7 +229,7 @@ python -m unittest discover -s tests -v
 
 This node uses ComfyUI’s internal ACE Music APIs.
 
-Before introducing the 3-node workflow, we verified **Voice & Style Reference** on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
+Verified on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
 
 ### License and credits
 
