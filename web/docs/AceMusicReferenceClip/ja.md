@@ -1,4 +1,4 @@
-歌声や曲調を公式の [ACE Music](https://acemusic.ai) Flash ノードに渡します。
+歌声や曲調を ComfyUI 標準の [ACE Music](https://acemusic.ai) Flash ノードに渡します。
 
 片方だけでも使えます。
 
@@ -6,7 +6,7 @@
 
 1. 同じ ACE Music v1 Flash チェックポイントの `CLIP` と `VAE` をつなぎます。
 2. 分離した歌声を `voice_audio`、伴奏や歌入りの曲を `style_audio` につなぎます。使わない入力は外します。
-3. **clip** を **ACE Music Flash Generate Music** につなぎ、新しい曲の説明・歌詞・秒数・seed を公式ノードに入力します。
+3. **clip** を **ACE Music Flash Generate Music** につなぎ、新しい曲の説明・歌詞・秒数・seed を標準ノードに入力します。
    - 参照なしで別の曲を作る枝には、チェックポイントの元の `CLIP` をつなぎます。
 4. **reference_ranges** を **Preview as Text** につなぐと、元の音源で使った区間を秒単位で確認できます。
 

@@ -65,8 +65,8 @@ class ReferenceTests(unittest.TestCase):
                         voice_audio=object())
             check.assert_not_called()
 
-    def test_official_workflow(self):
-        graph = json.loads((PACK / "example_workflows" / "official-voice-style.json").read_text())
+    def test_builtin_workflow(self):
+        graph = json.loads((PACK / "example_workflows" / "builtin-voice-style.json").read_text())
         nodes = {node["id"]: node for node in graph["nodes"]}
         by_type = {node["type"]: node for node in nodes.values()}
         for link, src, out, dst, slot, kind in graph["links"]:

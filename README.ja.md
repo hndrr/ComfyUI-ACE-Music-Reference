@@ -8,9 +8,9 @@ ComfyUI の **[ACE Music](https://acemusic.ai) v1 Flash** で、歌声や曲調�
 
 片方だけでも使えます。
 
-[公式ノードを使うサンプル](example_workflows/official-voice-style.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来のサンプル](example_workflows/voice-style.json)
+[ComfyUI 標準ノードを使うサンプル](example_workflows/builtin-voice-style.json) · [インストール](#インストール) · [モデルの配置](#モデルの配置) · [従来のサンプル](example_workflows/voice-style.json)
 
-![参照付き CLIP を公式 Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/official-voice-style.jpg)
+![参照付き CLIP を標準の Generate Music へ渡し、Reference Latent、KSampler、Trim Reference をつなぐサンプル](example_workflows/builtin-voice-style.jpg)
 
 ## インストール
 
@@ -58,11 +58,11 @@ ComfyUI を再起動します。
 
 参照用のファイルは自動で読み込まれます。
 
-## 公式ノードで曲を作る
+## ComfyUI 標準ノードで曲を作る
 
-[official-voice-style.json](example_workflows/official-voice-style.json) をキャンバスにドラッグするか、次のメニューから開きます。
+[builtin-voice-style.json](example_workflows/builtin-voice-style.json) をキャンバスにドラッグするか、次のメニューから開きます。
 
-**テンプレート → ComfyUI-ACE-Music-Reference → official-voice-style**
+**テンプレート → ComfyUI-ACE-Music-Reference → builtin-voice-style**
 
 Flash のチェックポイントと手元の音源を選び直してください。
 
@@ -112,7 +112,7 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 - **曲調だけのインスト：** 両方の歌詞欄を空にします。
 - **参照なしで生成する別の枝：** チェックポイントの元の `CLIP` をつなぎます。
 
-plan、ABC、生成パラメーター、loop depth は公式ノードで設定します。
+plan、ABC、生成パラメーター、loop depth は標準ノードで設定します。
 
 - 従来の設定に合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
 - 楽譜を別に作る場合は、次の手順で接続します。
@@ -153,7 +153,7 @@ plan、ABC、生成パラメーター、loop depth は公式ノードで設定�
 | 新しい曲の長さ | **600秒**（毎秒25フレームで15,000フレーム） |
 | 歌声を含めた plan | **600秒** で停止 |
 | 参照と無音を含む `seconds` | 最大 **621.04秒** |
-| 公式 LM のプロンプト（ABC と歌声 ID を含む）と生成分の合計 | **24,576トークン** |
+| LM のプロンプト（ABC と歌声 ID を含む）と生成分の合計 | **24,576トークン** |
 
 長い楽譜などで残りのトークンが少ないと曲が短くなり、空きがない場合はエラーになります。
 
@@ -188,7 +188,7 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 
 </details>
 
-## 公式ノードとの接続とテスト
+## 標準ノードとの接続とテスト
 
 > [!NOTE]
 > 今回の変更は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
@@ -201,13 +201,13 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
   - `tokenize_with_weights`（会話形式と書き起こし）
   - `_plan`（歌声を含む秒数）
   - `_run_stage`（`MUSIC_START` を基準にした歌声 ID を `bfloat16` で `FlashLM.generate_stage` へ渡す）
-  - `encode_token_weights`（公式の秒数計算前にコードを追加）
+  - `encode_token_weights`（標準の秒数計算前にコードを追加）
 
   重みは共有し、元の `CLIP` のメソッドは変更しません。
 
 - **音声トークナイザー**
   - 参照専用に LM を浅く複製し、`embed_tokens` から音声を含む埋め込みを渡します。
-  - ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、公式の `FlashLM.step` を1回呼びます。
+  - ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、標準の `FlashLM.step` を1回呼びます。
   - 音声の各行がその場で更新され、正規化した最終行が戻り値と一致することを確認します。この前提が崩れた場合は停止します。
 
 - **LoRA とキャッシュの確認**

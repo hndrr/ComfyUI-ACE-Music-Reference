@@ -127,7 +127,7 @@ class FlashCPU(unittest.TestCase):
             for a, b in zip(traces[0], trace, strict=True):
                 self.assertTrue(torch.equal(a, b))
 
-    def test_official_abc_plan_and_settings(self):
+    def test_builtin_abc_plan_and_settings(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
         self.lm.calls.clear()
         abc, plan = ABC.execute(
@@ -229,13 +229,13 @@ class FlashCPU(unittest.TestCase):
                     self.assertEqual(song["samples"].shape[-1], frames)
                     self.assertNotIn("noise_mask", song)
 
-    def test_official_position_table(self):
+    def test_builtin_position_table(self):
         table = self.lm.initial_state.num_embeddings
         self.assertEqual(table, 24576)
         with self.assertRaisesRegex(ValueError, "position table"):
             pack.ace_music_reference.tokenizer._audio_rows(self.clip, torch.zeros(1, table + 1, fixture.W), 2)
 
-        # Let the official LM enforce its actual limit, including the appended voice IDs.
+        # Let the built-in LM enforce its actual limit, including the appended voice IDs.
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(style=False))
         options = dict(plan_mode={"plan_mode": "use supplied plan", "plan": "bpm: 90"})
         with patch.object(self.lm, "generate_stage", return_value=[1] * 25) as stage:
