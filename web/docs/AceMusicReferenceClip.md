@@ -5,7 +5,7 @@ Use a vocal stem, a style recording, or both with the official [ACE Music](https
 1. Send `CLIP` and `VAE` from the same ACE Music v1 Flash checkpoint to this node.
 2. Connect **Load Audio** to `voice_audio` for isolated singing or `style_audio` for a backing track or full mix. Disconnect any unused input.
 3. Send **clip** to **ACE Music Flash Generate Music**. Enter the new caption, lyrics, duration, and seed there.
-   Use the original checkpoint `CLIP` for an independent song without references.
+   - Use the original checkpoint `CLIP` for an independent song without references.
 4. Send **reference_ranges** to **Preview as Text** to see the source times in seconds.
 
 ## Choose the passages
@@ -19,8 +19,8 @@ Use a vocal stem, a style recording, or both with the official [ACE Music](https
 
 With vocals, put only the words sung in the selected passage in **voice_lyrics**.
 
-To find the times first, leave **voice_lyrics** blank and run once.
-The error shows the selected passage. Fill in the transcript and the new lyrics before generating.
+1. To check the automatically selected passage first, leave **voice_lyrics** blank and run once.
+2. Transcribe the passage shown in the error message, enter the new lyrics, and run again.
 
 ### Acceptable use notice
 
@@ -42,8 +42,10 @@ For separate scoring:
 1. Connect the same `CLIP` and song settings to **ACE Music Flash Generate ABC**.
 2. Connect its `abc` and `plan` to **Generate Music** under **use supplied plan**.
 
-**With a voice reference**, use only ABC generated with the same reference `CLIP` and the same lyrics.
-The score must begin with the vocal passage.
-Avoid handwritten ABC and scores made with the original `CLIP`, even if the node accepts them.
+**ABC for a voice reference**
+
+- Use only ABC generated with the same reference `CLIP` and the same lyrics.
+- The score must begin with the vocal passage.
+- Avoid handwritten ABC and scores made with the original `CLIP`, even if the node accepts them.
 
 Send Generate Music conditioning to **ACE Music Flash Reference Latent** and **KSampler**.

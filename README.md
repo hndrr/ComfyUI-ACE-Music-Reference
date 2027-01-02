@@ -5,6 +5,7 @@
 Generate a song in ComfyUI with **[ACE Music](https://acemusic.ai) v1 Flash**.
 
 Use a vocal stem for the voice and a backing track for the style.
+
 You can use either input on its own or select a different passage from each.
 
 [Official-node workflow](example_workflows/official-voice-style.json) · [Installation](#installation) · [Models](#models) · [Original workflow](example_workflows/voice-style.json)
@@ -22,11 +23,13 @@ git clone https://github.com/hndrr/ComfyUI-ACE-Music-Reference.git custom_nodes/
 ```
 
 This node uses ComfyUI’s existing PyTorch installation.
+
 No extra packages are required.
 
 ## Models
 
 Click a filename to download it.
+
 If you already have the INT8 checkpoint, download only the **three reference files**.
 
 | File | Purpose |
@@ -52,6 +55,7 @@ ComfyUI/models/
 ```
 
 Restart ComfyUI.
+
 The reference files are loaded automatically.
 
 ## Generate with the official nodes
@@ -61,6 +65,7 @@ Open [official-voice-style.json](example_workflows/official-voice-style.json) in
 **Templates → ComfyUI-ACE-Music-Reference → official-voice-style**
 
 Select your Flash checkpoint and replace the two example filenames.
+
 No recordings are included.
 
 ### 1. Choose the references
@@ -112,14 +117,17 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 The official node controls the plan, ABC, sampling parameters, and loop depth.
 
 - To match the original workflow, enable **generate missing ABC** with vocals and disable it for style alone.
-- To edit the score separately, pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
-  Connect its `abc` to Generate Music and its `plan` with **Plan mode → use supplied plan**.
+- To create the score separately, follow these steps.
+  1. Pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
+  2. Connect its `abc` output to the `abc` input on Generate Music.
+  3. Select **Plan mode → use supplied plan** on Generate Music and connect `plan`.
 
 > [!WARNING]
-> **With a voice reference**, use only ABC generated with the same reference `CLIP` and the same lyrics.
-> The score must begin with the vocal passage.
+> **ABC for a voice reference**
 >
-> Avoid handwritten ABC and scores made with the original `CLIP`, even if the node accepts them.
+> - Use only ABC generated with the same reference `CLIP` and the same lyrics.
+> - The score must begin with the vocal passage.
+> - Avoid handwritten ABC and scores made with the original `CLIP`, even if the node accepts them.
 
 ### 3. Sample and save
 
@@ -128,7 +136,8 @@ The official node controls the plan, ABC, sampling parameters, and loop depth.
    - **KSampler** `positive` and `negative` (keep **CFG 1**)
 2. Connect the checkpoint `MODEL` to **KSampler**.
 3. Connect **Reference Latent** to `latent_image`.
-   To match the original settings, use:
+
+   Use the following settings to match the original workflow.
    - Same fixed seed as Generate Music
    - **15 steps**, **ab3**, **simple**, **denoise 1**
 4. Send the sampled `LATENT` through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint `VAE`.
@@ -146,9 +155,10 @@ The official node controls the plan, ABC, sampling parameters, and loop depth.
 | New song maximum | **600 seconds** (15,000 frames) |
 | Plan including vocal passage | Stops at **600 seconds** |
 | Total `seconds` (with reference and silence) | Up to **621.04 seconds** |
-| LM context window (prompt + ABC + voice IDs + generated tokens) | **24,576 positions** |
+| LM context window (prompt including ABC and voice IDs, plus generated tokens) | **24,576 positions** |
 
 A long score can shorten the song.
+
 A prompt that fills the context window raises an error.
 
 > [!CAUTION]
@@ -176,12 +186,14 @@ The original node runs the same reference steps internally.
 
 > [!NOTE]
 > The new workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models.
+>
 > GPU execution, real weights, decoded sound quality, and VRAM use remain unverified for this change.
 
 ### How it integrates
 
 - **[Flash tokenizer and encoder](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)** have no reference inputs.
-  On the cloned `CLIP` only, we adapt:
+
+  We adapt the following methods only on the cloned `CLIP`.
   - `tokenize_with_weights` (chat markers and transcript)
   - `_plan` (voice duration)
   - `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in `bfloat16`)
@@ -189,17 +201,20 @@ The original node runs the same reference steps internally.
 
   The clone shares weights and leaves the original `CLIP`’s methods unchanged.
 
-- **Audio tokenizer** supplies projected embeddings via `embed_tokens` on a private shallow LM copy.
-  It prepares caches with ComfyUI’s `Qwen35.init_layer_caches`, `KVCacheModel`, and `ModelState`, then calls the installed `FlashLM.step` once.
-  It stops if an audio row was left unchanged or the normalized last row differs from the return value.
+- **Audio tokenizer**
+  - The tokenizer supplies projected embeddings via `embed_tokens` on a private shallow LM copy.
+  - It prepares caches with ComfyUI’s `Qwen35.init_layer_caches`, `KVCacheModel`, and `ModelState`, then calls the installed `FlashLM.step` once.
+  - It stops if an audio row was left unchanged or the normalized last row differs from the return value.
 
-- **LoRA and cache guards** check the temporary bypass LoRA before `step` and after each conversion.
-  If cache allocation evicts `CLIP`, it reloads `CLIP` once and checks `loaded_models()` and the cache patcher’s `loaded_size()` to confirm the cache stayed loaded.
-  If the LoRA or cache is lost, encoding stops.
+- **LoRA and cache checks**
+  - The tokenizer checks that the temporary bypass LoRA is active immediately before `step` and just after converting each recording.
+  - If cache allocation fully evicts `CLIP`, the tokenizer reloads `CLIP` once. Immediately after the reload, it checks ComfyUI’s `loaded_models()` and the cache patcher’s `loaded_size()` to confirm the cache stayed loaded.
+  - If the LoRA or cache is lost, encoding stops.
 
-- **MS2 and KSampler:** MS2 uses the checkpoint’s folded decoder.
-  The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the `LATENT`.
-  Incompatible calls, missing reference data, and inconsistent lengths raise errors.
+- **MS2 and KSampler**
+  - MS2 uses the checkpoint’s folded decoder.
+  - The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the `LATENT`.
+  - Incompatible calls, missing reference data, and inconsistent lengths raise errors.
 
 ### Running tests
 
@@ -213,19 +228,21 @@ python -m unittest discover -s tests -v
 - Optionally set `ACE_BASELINE_DIR` to a separate checkout of the original node for a three-way comparison.
 - Tests create local temporary weights, use a synthetic MS2 substitute, and supply deterministic plan and ABC text to the reduced LM.
 
-## Compatibility
+## Compatibility and credits
+
+### Compatibility
 
 This node uses ComfyUI’s internal ACE Music APIs.
 
 The original standalone implementation was verified on **ComfyUI v0.50.0**, **PyTorch 2.10.0**, and an **NVIDIA L4**.
 
-## License and credits
+### License and credits
 
 Copyright (C) 2027 hndrr
 
 The code in this repository is licensed under [Apache-2.0](LICENSE).
 
-### Third-party code and references
+#### Third-party code and references
 
 - **Adapted code:** The [latent encoder](ace_music_reference/ms2.py), [passage selection](ace_music_reference/passage.py), [audio tokenizer](ace_music_reference/tokenizer.py), and [reference prompts](ace_music_reference/reference.py) include code adapted from [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash), which remains licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
 - **MS2 Latent Encoder:** [ACE Music’s encoder](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.4/acemusic/backend/pytorch/latent_encoder.py#L8-L9) ports `model.py` and `decoder.py` from mcnameface’s [MS2 Latent Encoder](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/tree/main/ms2_latent_encoder) (Apache-2.0). See the [MS2 NOTICE](LICENSES/MS2-Latent-Encoder/NOTICE) for notices covering the weights and certain audio examples.
@@ -240,7 +257,6 @@ This repository does **not** include model weights or `flash_tokenize.py`.
 | --- | --- |
 | [ACE Music v1 Flash checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash) | Review the checkpoint repository license |
 | [MS2 Latent Encoder weights](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder) | [ACE Music v1 Flash Community License](https://huggingface.co/mcnameface/ACE-Music-v1-Flash-MS2-Latent-Encoder/blob/main/LICENSE-ACE-Music-v1-Flash) |
-| [LM Audio Tokenizer release](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) | [ACE Music v1 Flash Community License](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE) — HoppouAI limits its release to **research, learning, and personal projects** |
-| `flash_tokenize.py` | No separate license header |
+| [LM Audio Tokenizer release](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer) (including `flash_tokenize.py`) | The release ships with the [ACE Music v1 Flash Community License](https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-Audio-Tokenizer/blob/main/LICENSE). HoppouAI limits use to **research, learning, and personal projects**. `flash_tokenize.py` has no separate license header. |
 
 Review all upstream licenses before use, and only use audio you have permission to use.

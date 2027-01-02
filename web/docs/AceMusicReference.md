@@ -64,6 +64,7 @@ The saved song starts after the reference clip.
 Connect `reference_ranges` to **Preview as Text**.
 
 Each line shows the start and end in seconds from the beginning of the source file.
+
 The node aligns the passage length to 0.08-second increments and excludes any silence it adds.
 
 To check an automatic selection before generation:
