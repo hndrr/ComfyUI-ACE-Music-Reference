@@ -112,7 +112,7 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 
 plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generate Music** で設定します。
 
-- 統合ノードに合わせるには、歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
+- 歌声ありなら **generate missing ABC** をオン、曲調だけならオフにします。
 - 楽譜を別に作る場合は、次の手順で接続します。
   1. **ACE Music Flash Generate ABC**（`AceMusicFlashGenerateABC`）に同じ参照付き `CLIP` と曲の設定を渡します。
   2. 出力の `abc` を Generate Music の `abc` につなぎます。
@@ -133,7 +133,7 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
 2. チェックポイントの `MODEL` を **KSampler** につなぎます。
 3. **Reference Latent** の出力を `latent_image` に渡します。
 
-   統合ノードに合わせるには、KSampler を次のように設定します。
+   KSampler の推奨設定は次のとおりです。
    - Generate Music と同じ固定 seed
    - **15ステップ**、**ab3**、**simple**、**denoise 1**
 4. KSampler の出力を [**Trim Reference**](web/docs/AceMusicReferenceTrim/ja.md) に通し、チェックポイントの `VAE` と一緒に **VAE Decode Audio** に渡します。

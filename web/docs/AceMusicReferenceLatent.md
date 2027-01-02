@@ -5,7 +5,7 @@ Build a masked [ACE Music](https://acemusic.ai) audio latent for the standard **
 1. Connect **conditioning** directly from **ACE Music Flash Generate Music** using the reference `CLIP`.
 2. Send that same conditioning to KSampler **positive** and **negative** with **CFG 1**.
 3. Connect this node’s **LATENT** to KSampler **latent_image**. Use the checkpoint `MODEL`.
-4. To match the all-in-one **Voice & Style Reference** node, use the same seed as Generate Music and select **15 steps**, **ab3**, **simple**, **denoise 1**.
+4. Use the same seed as Generate Music and select **15 steps**, **ab3**, **simple**, **denoise 1**.
 5. Send the result to **ACE Music Flash Trim Reference**.
 
 ## Notes

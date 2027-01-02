@@ -114,7 +114,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 
 **ACE Music Flash Generate Music** controls the plan, ABC, sampling parameters, and loop depth.
 
-- To match **Voice & Style Reference**, enable **generate missing ABC** with vocals and disable it for style alone.
+- Enable **generate missing ABC** with vocals and disable it for style alone.
 - To create the score separately, follow these steps.
   1. Pass the same reference `CLIP` and song settings to **ACE Music Flash Generate ABC** (`AceMusicFlashGenerateABC`).
   2. Connect its `abc` output to the `abc` input on Generate Music.
@@ -135,7 +135,7 @@ Enter the caption, new lyrics, maximum duration, and seed there:
 2. Connect the checkpoint `MODEL` to **KSampler**.
 3. Connect **Reference Latent** to `latent_image`.
 
-   Use these KSampler settings to match **Voice & Style Reference**.
+   Recommended KSampler settings:
    - Same fixed seed as Generate Music
    - **15 steps**, **ab3**, **simple**, **denoise 1**
 4. Send the sampled `LATENT` through [**Trim Reference**](web/docs/AceMusicReferenceTrim.md) to **VAE Decode Audio** with the checkpoint `VAE`.
