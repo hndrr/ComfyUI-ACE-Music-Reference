@@ -223,6 +223,54 @@ class FlashCPU(unittest.TestCase):
                 Music.execute(ref, "caption", "words", 600, 7, abc="z" * (space + 1), **options)
             self.assertEqual(step.call_count, 1)
 
+    def test_warm_combined_projection_does_not_skip_lora(self):
+        tokenizer = pack.ace_music_reference.tokenizer
+        group = self.lm.layers[0].self_attn.combined_qkv
+        for layer in group.linears:
+            self.enterContext(patch.object(layer, "_v_signature", None, create=True))
+
+        # Simulate one INT8 group on CPU. ComfyUI chooses the layout on a
+        # residency miss, then reuses it even if the forward hooks change.
+        combined = None
+
+        def project(x):
+            nonlocal combined
+            if any(m._v_signature is None for m in group.linears):
+                combined = not any(m.comfy_force_forward for m in group.linears)
+                for m in group.linears:
+                    m._v_signature = object()
+            if combined:
+                return torch.nn.functional.linear(x, torch.cat([m.weight for m in group.linears]).to(x))
+            return NotImplemented
+
+        self.enterContext(patch.object(group, "forward", project))
+        original, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
+        self.assertTrue(combined)
+        seen = set()
+        response = tokenizer.LoRAAdapter.h
+
+        def record(adapter, *args):
+            seen.add(adapter)
+            return response(adapter, *args)
+
+        def check_restored():
+            self.assertFalse(combined)
+            plain, _ = Music.execute(self.clip, "ordinary", "", 0.12, 8)
+            self.assertTrue(combined)
+            self.assertTrue(torch.equal(plain[0][1]["audio_codes"], original[0][1]["audio_codes"]))
+
+        prepare = pack.AceMusicReferenceClip().prepare
+        with patch.object(tokenizer.LoRAAdapter, "h", record):
+            prepare(self.clip, self.vae, **self.settings(style=False))
+        self.assertEqual(len(seen), 150)
+        check_restored()
+
+        for error in (torch.OutOfMemoryError, tokenizer.mm.InterruptProcessingException):
+            with self.subTest(error=error):
+                with patch.object(tokenizer.LoRAAdapter, "h", side_effect=error), self.assertRaises(error):
+                    prepare(self.clip, self.vae, **self.settings(style=False))
+                check_restored()
+
     def test_clip_eviction_during_cache_load(self):
         from comfy import model_management as mm
         from comfy.text_encoders.llama import KVCacheModel

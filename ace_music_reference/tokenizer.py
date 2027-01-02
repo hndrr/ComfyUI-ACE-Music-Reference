@@ -29,6 +29,18 @@ def _require_lora(clip):
         raise RuntimeError("ACE audio tokenizer LoRA is not active. Free memory and retry reference encoding.")
 
 
+def _invalidate_combined_weights(manager):
+    # ComfyUI checks comfy_force_forward only when building a CombinedLinear.
+    # Make prefetch reload the whole group on each change of hooks. Its members
+    # share storage, so clearing the combined tensor alone would lose their weights.
+    groups = {getattr(hook.module, "_combined_linear", None) for hook in manager.hooks}
+    groups.discard(None)
+    for group in groups:
+        for layer in group.linears:
+            if hasattr(layer, "_v_signature"):
+                layer._v_signature = None
+
+
 def encode_references(clip, vae, clips):
     root = Path(folder_paths.models_dir) / "ace_music_v1_flash" / "audio-encoder"
     ms2_path = root / "ms2/ms2_latent_encoder.safetensors"
@@ -74,6 +86,7 @@ def encode_references(clip, vae, clips):
     try:
         adapted.load_model()
         _require_lora(adapted)
+        _invalidate_combined_weights(manager)
         for kind, (latent, leveled) in latents.items():
             tokens = tokenize(adapted, projector, leveled.to(device), clips[kind][1])
             _require_lora(adapted)
@@ -82,6 +95,7 @@ def encode_references(clip, vae, clips):
         # The clone shares CLIP's layers. A partial injection leaves is_injected false.
         for injection in injections:
             injection.eject(adapted.patcher)
+        _invalidate_combined_weights(manager)
         clip.load_model()
     return result
 
