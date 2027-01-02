@@ -1,6 +1,8 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash, acemusic/reference.py.
 # Apache-2.0 (see ../LICENSES/Apache-2.0.txt).
 # Adapted for manual lyrics, ComfyUI AUDIO and explicit end times.
+import math
+
 import numpy as np
 
 SAMPLE_RATE = 48000
@@ -23,12 +25,16 @@ def levels(audio) -> np.ndarray:
     return 10 * np.log10(power + 1e-12)
 
 
+def activity(level):
+    return level > max(np.percentile(level, 90) - QUIET_DB, -60)
+
+
 def window(audio, kind: str, start: float | None = None) -> tuple[int, int]:
     """Return sample offsets for automatic or start-only reference selection."""
     if len(audio) < SHORTEST * SAMPLE_RATE:
         raise ValueError(f"A reference needs at least {SHORTEST} seconds of audio")
     level = levels(audio)
-    active = level > max(np.percentile(level, 90) - QUIET_DB, -60)
+    active = activity(level)
     if not active.any():
         raise ValueError("No voice was found in this song" if kind == "voice" else "This song is silent")
     longest, shortest = SECONDS * 100, SHORTEST * 100
@@ -102,10 +108,27 @@ def select(audio, kind, start, end):
         begin, stop = window(data, kind, None if start == -1 else start)
     else:
         begin = 0
-        stop = len(data) - len(data) % (2 * SAMPLES_PER_FRAME)
+        pair = 2 * SAMPLES_PER_FRAME
+        pairs = len(data) // pair
+        if kind == "voice":
+            # Sample rounding can admit a pair just past the requested end.
+            # Allow one floating-point step for an exact boundary like 1.1 + 3.04.
+            limit = math.nextafter(end, math.inf) - start
+            pairs = min(pairs, int(limit * FRAME_RATE / 2))
+            # Inspect the full requested range, including any final partial pair.
+            active = activity(levels(data))
+            singing = np.flatnonzero(active)
+            last = int(singing[-1]) + 1 if len(singing) else 0
+            if last and len(active) - last >= PAUSE:
+                minimum = (SHORTEST * FRAME_RATE + 1) // 2
+                pairs = min(pairs, max(minimum, round((last + ROOM) * HOP / pair)))
+        stop = pairs * pair
     selected = clip(data, begin, stop)
     if not np.isfinite(selected).all() or np.abs(selected).max() < 1e-3:
         raise ValueError(f"Invalid or silent {kind} recording")
     # Report source times after frame alignment, excluding the appended silence.
     offset = 0 if end == -1 else start
-    return torch.from_numpy(selected.T.copy()), offset + begin / SAMPLE_RATE, offset + stop / SAMPLE_RATE
+    last = offset + stop / SAMPLE_RATE
+    if kind == "voice" and end != -1:
+        last = min(last, end)
+    return torch.from_numpy(selected.T.copy()), offset + begin / SAMPLE_RATE, last

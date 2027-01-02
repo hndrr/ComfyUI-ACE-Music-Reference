@@ -15,6 +15,10 @@ Use a vocal stem, a style recording, or both with ComfyUI’s [ACE Music](https:
 - Use `-1` for both to select automatically, or only for the end to find a stop after your chosen start.
 - Displayed ranges follow the actual 0.08-second alignment and exclude the separator.
 
+For vocals, a manual `voice_end` sets an upper limit.
+If the passage ends with at least 0.3 seconds of quiet, the node keeps about 0.08 seconds after the last sung phrase, subject to the minimum length.
+It keeps `voice_start` and all pauses between phrases. Style passages are unchanged.
+
 ### Vocal transcript
 
 With vocals, put only the words sung in the selected passage in **voice_lyrics**.
@@ -41,6 +45,12 @@ For separate scoring:
 
 1. Connect the same `CLIP` and song settings to **ACE Music Flash Generate ABC**.
 2. Connect its `abc` and `plan` to **Generate Music** under **use supplied plan**.
+
+With the reference `CLIP`, **Generate ABC** returns a plan that follows the score’s tempo (`Q:`, in quarter notes per minute), key (`K:`), and meter numerator (`M:`).
+**Generate Music** does the same for a connected score or one it generates itself.
+
+Values you set in a supplied plan take priority.
+Missing or unrecognized headers leave the corresponding plan fields unchanged.
 
 **ABC for a voice reference**
 

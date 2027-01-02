@@ -141,6 +141,17 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(len(music["outputs"][0]["links"]), 3)
         self.assertNotIn("AceMusicReference", by_type)
 
+    def test_score_preserves_other_plan_fields(self):
+        follow = self.pack.ace_music_reference.reference.plan_following_score
+        plan = ("<think>\ncaption: |-\n  A ballad\n  bpm: slow\nbpm: 88 # initial\n"
+                "keyscale: C major\ntimesignature: 4\nduration: 30\nlanguage: en\n</think>")
+        for score in ("", "X:1\nK:Ddor\nM:C\nQ:fast", "Q:1/0=99\nM:3/0"):
+            self.assertEqual(follow(plan, score, "")[0], plan)
+        updated, meta = follow(plan, "Q:92.5\nK:Abmaj", "")
+        self.assertEqual(updated, plan.replace("88", "92.5").replace("C major", "A♭ major"))
+        self.assertEqual(meta["caption"], "A ballad\nbpm: slow")
+        self.assertEqual(follow(plan, "Q:120\nK:Am\nM:6/8", plan)[0], plan)
+
     def test_plan_limit_and_range_output(self):
         reference = self.pack.ace_music_reference.reference
         plan = Mock(return_value=("plan", {}))
@@ -148,7 +159,7 @@ class ReferenceTests(unittest.TestCase):
             clone=SimpleNamespace,
             tokenizer=SimpleNamespace(tokenize_with_weights=lambda text, ids, **kw: dict(
                 kw, chat="prompt", tokenizer=None, sampling={}, loop_depth=2)),
-            cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), encode_token_weights=Mock()),
+            cond_stage_model=SimpleNamespace(_plan=plan, _run_stage=Mock(), generate=Mock(), encode_token_weights=Mock()),
         )
         codes = np.zeros(526, dtype=np.int64)
         refs = {"voice": (np.zeros((526, 128)), codes)}

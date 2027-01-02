@@ -56,7 +56,7 @@ class Codec:
 
 class Tokenizer(flash.AceMusicFlashTokenizer):
     def __init__(self, **kwargs):
-        self.lm = self.dit = Codec()
+        self.lm, self.dit = Codec(), Codec()
 
 
 class NarrowLMOps(ops):
@@ -74,6 +74,10 @@ class NarrowLMOps(ops):
 class TinyLM(flash.FlashLM):
     """Keep all shared-layer visits. Supply valid text for the random LM's plan and ABC stages."""
 
+    # Keep the default plan and score consistent for comparison with the old node.
+    plan_tail = b"keyscale: C major\nlanguage: en\n</think>"
+    score = b"X:1\nK:C\nz|\n</abc>"
+
     def __init__(self):
         with patch.object(flash, "Qwen35Config", return_value=config(W, 24)):
             super().__init__(torch.float32, cpu, NarrowLMOps)
@@ -87,10 +91,10 @@ class TinyLM(flash.FlashLM):
             return list(
                 b"<think>\ncaption: test\nlanguage: en\n</think>"
                 if prefix[-10:] == list(b"assistant\n")
-                else b"</think>"
+                else self.plan_tail
             )
         if stage == "abc":
-            return list(b"X:1\nK:C\nz|\n</abc>")
+            return list(self.score)
         return super().generate_stage(prefix, limit, stage, seed, device, dtype, tokenizer, sampling, loop_depth)
 
 

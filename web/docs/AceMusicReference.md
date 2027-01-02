@@ -38,11 +38,15 @@ The [ACE Music v1 Flash Acceptable Use Policy (Exhibit A, item 2)](https://huggi
 
 Times are in seconds from the start of each file:
 
-- **1 → 9** selects eight seconds.
+- **1 → 9** selects up to eight seconds.
 - **6 → -1** starts at six seconds and finds the end automatically.
 - **-1 → -1** selects the passage automatically.
 
 Set both times to match the words in `voice_lyrics`.
+
+For vocals, a manual `voice_end` sets an upper limit.
+If the passage ends with at least 0.3 seconds of quiet, the node keeps about 0.08 seconds after the last sung phrase, subject to the minimum length.
+It keeps `voice_start` and all pauses between phrases. Style passages are unchanged.
 
 ## Style mode
 
@@ -54,6 +58,8 @@ Set both times to match the words in `voice_lyrics`.
 
 - `duration` sets the maximum length in seconds.
 - Keep `seed` fixed to compare references.
+
+With vocals, the node uses the generated ABC score’s tempo, key, and meter numerator in the song plan.
 
 With a voice reference, a stop token in the first second of new music triggers up to five retries.
 Each retry increments only the music seed by one.

@@ -127,8 +127,44 @@ class FlashCPU(unittest.TestCase):
             for a, b in zip(traces[0], trace, strict=True):
                 self.assertTrue(torch.equal(a, b))
 
+    def test_manual_voice_tail(self):
+        passage = pack.ace_music_reference.passage
+        rate = passage.SAMPLE_RATE
+        wave = self.voice["waveform"].repeat(1, 1, 2)
+        wave[..., 4 * rate:6 * rate] = 0  # A long internal pause before the last phrase.
+        audio = {"waveform": wave, "sample_rate": rate}
+        wave[..., round(7.56 * rate):9 * rate] = 0.005
+        for kind, end, expected in (("voice", 9, 7.64), ("style", 9, 9),
+                                    ("voice", 7.85, 7.8), ("voice", 7.86, 7.64),
+                                    ("voice", 7.4, 7.4), ("voice", 9.17, 9.16),
+                                    ("voice", 9.159999, 9.08)):
+            with self.subTest(kind=kind, end=end):
+                selected, first, last = passage.select(audio, kind, 1, end)
+                self.assertEqual(first, 1)
+                self.assertAlmostEqual(last, expected)
+                self.assertLessEqual(last, end)
+                self.assertEqual(selected.shape[1], round((last - first) * rate) + 26 * passage.SAMPLES_PER_FRAME)
+                self.assertFalse(selected[:, -26 * passage.SAMPLES_PER_FRAME:].any())
+                self.assertTrue(torch.equal(selected[0, 5 * rate:6 * rate], wave[0, 0, 6 * rate:7 * rate]))
+        self.assertEqual(passage.select(audio, "voice", 1.1, 4.14)[1:], (1.1, 4.14))
+        settings = dict(self.settings(style=False), voice_audio=audio, voice_start=1, voice_end=9)
+        ref, ranges = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **settings)
+        self.assertEqual(ranges, "voice: 1.00–7.64 s")
+        self.lm.calls.clear()
+        cond, seconds = Music.execute(ref, "caption", "new lyrics", 0.12, 7)
+        self.assertEqual(len(cond[0][1]["ace_music_reference"]), 166 + 26)
+        self.assertEqual(seconds, 7.8)
+        self.assertIn(b"duration: 7.8\n", bytes(i for i in self.lm.calls[-1][1] if i < 256))
+        wave[..., 3 * rate:] = 0
+        self.assertEqual(passage.select(audio, "voice", 1, 9)[1:], (1, 4.04))
+        self.assertEqual(passage.select(audio, "voice", 1, 4)[1:], (1, 3.96))
+
     def test_abc_plan_and_settings(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
+        score = "X:1\nM:6/8\nQ:3/8=80\nK:Bb minor\nz|\n"
+        self.enterContext(patch.object(self.lm, "score", (score + "</abc>").encode()))
+        self.enterContext(patch.object(self.lm, "plan_tail", b"bpm: 176\nkeyscale: C major\nlanguage: ja\n</think>"))
+        generate = self.enterContext(patch.object(self.lm, "generate_stage", wraps=self.lm.generate_stage))
         self.lm.calls.clear()
         abc, plan = ABC.execute(
             ref,
@@ -136,11 +172,15 @@ class FlashCPU(unittest.TestCase):
             "new lyrics",
             0.12,
             7,
+            max_abc_tokens=128,
             abc_top_k=4,
             loop_depth=1,
             plan_mode={"plan_mode": "generate", "plan_temperature": 0.4},
         )
-        self.assertIn("duration: 4.12", plan)
+        self.assertEqual(abc, score)
+        self.assertEqual(plan, "caption: test\nduration: 4.12\nbpm: 120\nkeyscale: B♭ minor\nlanguage: ja\ntimesignature: 6")
+        self.assertEqual([call[0] for call in self.lm.calls], ["plan", "plan", "abc"])
+        self.assertEqual(generate.call_args.args[1], 128)
         self.assertEqual(self.lm.calls[0][3].temperature, 0.4)
         self.assertEqual(self.lm.calls[-1][3].top_k, 4)
         self.assertEqual(self.lm.calls[-1][4], 1)
@@ -159,19 +199,50 @@ class FlashCPU(unittest.TestCase):
         )
         ((stage, ids, seed, sampling, depth),) = self.lm.calls
         self.assertEqual((stage, seed, sampling.top_k, depth), ("music", 8, 3, 1))
-        self.assertIn(abc.encode(), bytes(x for x in ids if x < 256))
+        self.assertIn(f"{plan}\n</think>\n<abc>\n{abc}</abc>".encode(), bytes(x for x in ids if x < 256))
         self.assertEqual(cond[0][1]["audio_codes"].shape[1], round(seconds * 25))
         self.assertEqual(seconds, 4.12)
+
+    def test_score_in_music_and_dit(self):
+        score = "X:1\nM:3/4\nQ:1/4=86\nK:F#m\nz|\n"
+        self.enterContext(patch.object(self.lm, "score", (score + "</abc>").encode()))
+        self.enterContext(patch.object(self.lm, "plan_tail", b"bpm: 176\ntimesignature: 2\nlanguage: ja\n</think>"))
+        dit = self.clip.tokenizer.dit
+        encode = self.enterContext(patch.object(dit, "encode", wraps=dit.encode))
+        for voice in (True, False):
+            ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings(voice=voice))
+            for abc, supplied in (("", ""), (score, ""), (score, "bpm: 99\ncaption: test\nlanguage: ja")):
+                with self.subTest(voice=voice, internal=not abc, supplied=bool(supplied)):
+                    self.lm.calls.clear()
+                    encode.reset_mock()
+                    mode = {"plan_mode": "use supplied plan", "plan": supplied} if supplied else None
+                    Music.execute(ref, "caption", "new lyrics", 0.12, 7, abc=abc, use_abc=not abc,
+                                  plan_mode=mode, abc_top_k=5)
+                    stages = ([] if supplied else ["plan", "plan"]) + ([] if abc else ["abc"]) + ["music"]
+                    self.assertEqual([c[0] for c in self.lm.calls], stages)
+                    if not abc:
+                        self.assertEqual(self.lm.calls[-2][3].top_k, 5)
+                    prompt = bytes(i for i in self.lm.calls[-1][1] if i < 256).decode()
+                    self.assertIn(f"\n<abc>\n{score}</abc>", prompt)
+                    caption, lyrics = [call.args[0] for call in encode.call_args_list]
+                    for field in ("bpm: 99" if supplied else "bpm: 86", "keyscale: F# minor", "timesignature: 3"):
+                        self.assertIn(field + "\n", prompt)
+                        self.assertIn("- " + field + "\n", caption)
+                    self.assertIn("# Caption\ntest\n", caption)
+                    self.assertIn("# Languages\nja\n\n# Lyric\nnew lyrics", lyrics)
+                    self.assertNotIn("test voice", lyrics)
 
     def test_voice_retries_only_music(self):
         ref, _ = pack.AceMusicReferenceClip().prepare(self.clip, self.vae, **self.settings())
         self.lm.calls.clear()
+        self.enterContext(patch.object(self.lm, "score", b"Q:95\nK:C\nz|\n</abc>"))
         # The 3-token stop observed with a voice clip, then empty and near-threshold stops.
         with patch.object(fixture.flash.FlashLM, "generate_stage", side_effect=[[1] * 3, [], [2] * 24, [4] * 25]):
             cond, _ = Music.execute(ref, "caption", "new lyrics", 8, 2**64 - 2, use_abc=True, music_top_k=3)
         music = [call for call in self.lm.calls if call[0] == "music"]
         self.assertEqual([call[2] for call in music], [2**64 - 1, 0, 1, 2])
-        self.assertEqual([call[0] for call in self.lm.calls].count("abc"), 1)
+        self.assertEqual([call[0] for call in self.lm.calls], ["plan", "plan", "abc"] + ["music"] * 4)
+        self.assertIn(b"bpm: 95\n", bytes(i for i in music[0][1] if i < 256))
         for call in music[1:]:
             self.assertEqual(call[1], music[0][1])  # Same prompt, score and voice IDs.
             self.assertEqual(call[3:], music[0][3:])

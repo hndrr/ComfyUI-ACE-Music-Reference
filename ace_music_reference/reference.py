@@ -1,12 +1,14 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash (Apache-2.0, see ../LICENSES/Apache-2.0.txt):
-# acemusic/lm/contract.py (add_style), acemusic/reference.py (voice_lyrics),
-# and acemusic/lm/stages.py (early voice stop retries).
+# acemusic/lm/contract.py (add_style, replace_cot_field), acemusic/reference.py (voice_lyrics),
+# acemusic/options.py (score_metas) and acemusic/lm/stages.py (plan_following_score, voice retries).
 # Add the reference to ComfyUI's Flash chat and music prefix on a private CLIP.
 """Bridge the missing reference inputs of ComfyUI's Flash encoder."""
 import copy
 import inspect
 import logging
 import re
+
+import yaml
 
 from .passage import FRAME_RATE
 
@@ -41,7 +43,7 @@ def check_clip(clip):
             raise RuntimeError(INCOMPATIBLE)
         # Bind the actual positional calls. Parameter names and extra optional
         # arguments may change without breaking this integration.
-        for method, count in ((encoder._plan, 1), (encoder._run_stage, 6),
+        for method, count in ((encoder._plan, 1), (encoder._abc, 4), (encoder._run_stage, 6),
                               (encoder.lm.generate_stage, 9), (encoder.lm.step, 5),
                               (encoder.encode_token_weights, 1)):
             inspect.signature(method).bind(*([None] * count))
@@ -85,6 +87,52 @@ def style_prompt(tokenize, chat, codes, mode):
     return chat
 
 
+def score_metas(abc):
+    """Read ABC headers in the units and spelling used by the Flash plan."""
+    metas = {}
+    key = re.search(r"^K:[ \t]*([A-G])([#b]?)[ \t]*(m|min|minor|maj|major)?\s*$", abc, re.M)
+    if key:
+        mode = "minor" if key[3] in ("m", "min", "minor") else "major"
+        metas["keyscale"] = f"{key[1]}{key[2].replace('b', '♭')} {mode}"
+    metre = re.search(r"^M:[ \t]*([1-9]\d*)/[1-9]\d*\s*$", abc, re.M)
+    if metre:
+        metas["timesignature"] = metre[1]
+    tempo = re.search(r"^Q:[ \t]*(?:([1-9]\d*)/([1-9]\d*)[ \t]*=[ \t]*)?(\d+(?:\.\d+)?)\s*$", abc, re.M)
+    if tempo:
+        bpm = float(tempo[3]) * (4 * int(tempo[1]) / int(tempo[2]) if tempo[1] else 1)
+        metas["bpm"] = int(bpm) if bpm.is_integer() else round(bpm, 1)
+    return metas
+
+
+def replace_cot_field(plan, key, value):
+    # Use YAML spans so a wrapped caption, even one containing "bpm:", stays intact.
+    start = plan.index("<think>") + len("<think>")
+    end = plan.rindex("</think>")
+    node = yaml.compose(plan[start:end], Loader=yaml.SafeLoader)
+    matches = [(k, v) for k, v in node.value if k.value == key]
+    if len(matches) > 1:
+        raise ValueError(f"ACE Music Flash plan has duplicate {key} fields")
+    if not matches:
+        return plan[:end].rstrip() + f"\n{key}: {value}\n" + plan[end:]
+    name, field = matches[0]
+    begin, finish = start + name.start_mark.index, start + field.end_mark.index
+    line_break = "\n" if plan[begin:finish].endswith("\n") else ""
+    return plan[:begin] + f"{key}: {value}{line_break}" + plan[finish:]
+
+
+def plan_following_score(plan, score, supplied, meta=None):
+    """Keep the music prefix and DiT metadata in sync, respecting supplied fields."""
+    if meta is None:
+        meta = yaml.safe_load(plan.removeprefix("<think>").removesuffix("</think>").strip())
+    given = set(meta) if supplied.strip() else set()
+    for key, value in score_metas(score).items():
+        if key in given or str(meta.get(key)) == str(value):
+            continue
+        plan = replace_cot_field(plan, key, value)
+        meta[key] = value
+    return plan, meta
+
+
 def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     import torch
 
@@ -103,6 +151,7 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
     n = len(codes)
     tokenize = clip.tokenizer.tokenize_with_weights
     encode = encoder.encode_token_weights
+    generate = encoder.generate
 
     def with_reference(text, return_word_ids=False, lyrics="", duration=30.0, **kwargs):
         words = prompt_lyrics(text, lyrics, voice_lyrics, ranges)
@@ -163,11 +212,39 @@ def attach(clip, refs, voice_lyrics, style_mode, ranges, music_start):
         encoder._plan = with_duration
         encoder._run_stage = with_voice
 
+    def generate_abc(tokens, *args, **kwargs):
+        # Leave the token limit, sampling and incomplete-bar handling to Generate ABC.
+        ids = generate(tokens, *args, **kwargs)
+        codec = tokens["tokenizer"].lm
+        text = codec.decode(ids, skip_special_tokens=False)
+        plan, score = text.split("\n<abc>\n", 1)
+        followed, _ = plan_following_score(plan, score.removesuffix("</abc>"), tokens["plan"])
+        if followed == plan:
+            return ids
+        return codec.encode(followed + "\n<abc>\n" + score, add_special_tokens=False).ids
+
+    encoder.generate = generate_abc
+
+    def encode_with_score(tokens):
+        # Flash builds its music prefix immediately after _plan. Resolve both stages
+        # first, then let a request-local view reuse them, even for an empty score.
+        text, meta = encoder._plan(tokens)
+        score = tokens["abc"]
+        if not score.strip():
+            score = encoder._abc(tokens, text, 8192)
+        followed = plan_following_score(text, score, tokens["plan"], meta)
+        music = private_view(original)
+        music.execution_device = encoder.execution_device
+        music._run_stage = encoder._run_stage
+        music._plan = lambda _: followed
+        music._abc = lambda *_: score
+        return music.encode_token_weights(tokens)
+
     def with_codes(tokens):
         request = tokens.copy()
         if request.pop(PREFIX, None) is not prefix:
             raise RuntimeError(f"{INCOMPATIBLE} Missing reference prompt.")
-        encoded = encode(request)
+        encoded = encode_with_score(request) if request["use_abc"] else encode(request)
         if len(encoded) != 3 or not isinstance(encoded[2], dict):
             raise RuntimeError(f"{INCOMPATIBLE} Expected Flash conditioning and audio_codes.")
         cond, pooled, extra = encoded

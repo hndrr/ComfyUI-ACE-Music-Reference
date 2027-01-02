@@ -85,7 +85,11 @@ Flash のチェックポイントと手元の音源を選び直してくださ�
 
 - 各音源から **3〜20秒間** を選びます。
 - 開始と終了を両方 `-1` にすると自動で選びます。
-- `reference_ranges` を **Preview as Text** につなぐと、0.08秒単位にそろえた後の区間を確認できます。
+- `reference_ranges` を **Preview as Text** につなぐと、0.08秒単位にそろえた後の区間を確認できます。区切りの無音は含みません。
+
+歌声の終了位置を手動で指定すると、`voice_end` が上限になります。
+末尾に静かな部分が0.3秒以上続く場合は、最短の区間長を確保しながら、歌い終わりの余韻を約0.08秒残します。
+`voice_start` とフレーズの間の休みはそのままです。曲調の参照区間には影響しません。
 
 **歌声の書き起こし**
 
@@ -121,6 +125,12 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
   1. **ACE Music Flash Generate ABC**（`AceMusicFlashGenerateABC`）に同じ参照付き `CLIP` と曲の設定を渡します。
   2. 出力の `abc` を Generate Music の `abc` につなぎます。
   3. Generate Music で **Plan mode → use supplied plan** を選び、`plan` をつなぎます。
+
+参照付き `CLIP` を使うと、**Generate ABC** は楽譜のテンポ（`Q:` を四分音符の BPM に換算）、調（`K:`）、拍子の分子（`M:`）を反映した plan を返します。
+**Generate Music** でも、入力した楽譜と内部で生成した楽譜のどちらにも同じ規則を適用します。
+
+渡した plan で指定済みの値が優先されます。
+楽譜のヘッダーに記載がない項目や、読み取れない項目は変更しません。
 
 > [!WARNING]
 > **歌声を参照するときの ABC**
@@ -187,8 +197,9 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 - **[Flash のトークナイザーとエンコーダー](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)** には参照の入力がないため、複製した `CLIP` で次を拡張します。
   - `tokenize_with_weights`（会話形式と書き起こし）
   - `_plan`（歌声を含む秒数）
+  - `generate`（出力する plan に ABC ヘッダーを反映）
   - `_run_stage`（`MUSIC_START` を基準にした歌声 ID を `bfloat16` で `FlashLM.generate_stage` へ渡す）
-  - `encode_token_weights`（ComfyUI 側の秒数計算前にコードを追加）
+  - `encode_token_weights`（音楽 LM と DiT に渡す plan に楽譜の情報を反映し、ComfyUI 側の秒数計算前にコードを追加）
 
   重みは共有し、元の `CLIP` のメソッドは変更しません。
 
