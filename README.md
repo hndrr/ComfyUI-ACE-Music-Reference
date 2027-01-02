@@ -176,42 +176,7 @@ Reaching the requested duration or the context limit does not trigger a retry.
 If all six attempts stop early, choose a seed at least 6 away from the original or select a different vocal passage.
 Changing the seed by just 1 reuses five of the six music seeds.
 
-## Integration and tests
-
-> [!NOTE]
-> The 3-node workflow was tested on **ComfyUI v0.50.0 and PyTorch 2.10.0 on CPU** with synthetic audio and reduced models.
->
-> GPU execution, real weights, decoded sound quality, and VRAM use remain unverified for this change.
-
-### How it integrates
-
-- **[Flash tokenizer and encoder](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)** have no reference inputs.
-
-  We adapt the following methods only on the cloned `CLIP`.
-  - `tokenize_with_weights` (chat markers and transcript)
-  - `_plan` (voice duration)
-  - `_run_stage` (raw voice IDs from `MUSIC_START` passed to `FlashLM.generate_stage` in `bfloat16`)
-  - `encode_token_weights` (prepend codes before ComfyUI’s seconds calculation)
-
-  The clone shares weights and leaves the original `CLIP`’s methods unchanged.
-
-- **Audio tokenizer**
-  - The tokenizer supplies projected embeddings via `embed_tokens` on a private shallow LM copy.
-  - It prepares caches with ComfyUI’s `Qwen35.init_layer_caches`, `KVCacheModel`, and `ModelState`, then calls the installed `FlashLM.step` once.
-  - It stops if an audio row was left unchanged or the normalized last row differs from the return value.
-
-- **LoRA and cache checks**
-  - The tokenizer checks that the temporary bypass LoRA is active immediately before `step` and just after converting each recording.
-  - It also verifies that all 150 adapters ran for each recording. If any were skipped, it stops and reports the affected reference and how many adapters ran.
-  - If cache allocation fully evicts `CLIP`, the tokenizer reloads `CLIP` once. Immediately after the reload, it checks ComfyUI’s `loaded_models()` and the cache patcher’s `loaded_size()` to confirm the cache stayed loaded.
-  - If the LoRA or cache is lost, encoding stops.
-
-- **MS2 and KSampler**
-  - MS2 uses the checkpoint’s folded decoder.
-  - The [standard KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) retains the trim lengths in the `LATENT`.
-  - Incompatible calls, missing reference data, and inconsistent lengths raise errors.
-
-### Running tests
+## Tests
 
 From this repository, run:
 
@@ -219,9 +184,7 @@ From this repository, run:
 python -m unittest discover -s tests -v
 ```
 
-- For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies.
-- Set `ACE_BASELINE_DIR` to a separate checkout to compare **Voice & Style Reference** in both checkouts with the current 3-node workflow.
-- Tests create local temporary weights, use a synthetic MS2 substitute, and supply deterministic plan and ABC text to the reduced LM.
+For the CPU integration tests, set `COMFYUI_DIR` to a v0.50.0 checkout in an environment with its dependencies.
 
 ## Compatibility and credits
 

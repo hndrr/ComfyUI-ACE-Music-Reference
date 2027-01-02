@@ -171,40 +171,7 @@ plan、ABC、生成パラメーター、loop depth は **ACE Music Flash Generat
 全6回が早期終了したら、元の値から6以上離れた seed を選ぶか、歌声の参照区間を変えてください。
 seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の seed を使います。
 
-## 内部の接続とテスト
-
-> [!NOTE]
-> 3ノード構成は **ComfyUI v0.50.0、PyTorch 2.10.0 の CPU 環境**で、合成音と縮小モデルを使って確認しました。
->
-> GPU・本物の重みでの実行、デコード後の音質、VRAM 使用量は未確認です。
-
-### 内部の接続方法
-
-- **[Flash のトークナイザーとエンコーダー](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/comfy/text_encoders/ace_music_flash.py)** には参照の入力がないため、複製した `CLIP` で次を拡張します。
-  - `tokenize_with_weights`（会話形式と書き起こし）
-  - `_plan`（歌声を含む秒数）
-  - `_run_stage`（`MUSIC_START` を基準にした歌声 ID を `bfloat16` で `FlashLM.generate_stage` へ渡す）
-  - `encode_token_weights`（ComfyUI 側の秒数計算前にコードを追加）
-
-  重みは共有し、元の `CLIP` のメソッドは変更しません。
-
-- **音声トークナイザー**
-  - 参照専用に LM を浅く複製し、`embed_tokens` から音声を含む埋め込みを渡します。
-  - ComfyUI の `Qwen35.init_layer_caches`、`KVCacheModel`、`ModelState` でキャッシュを用意し、ComfyUI の `FlashLM.step` を1回呼びます。
-  - 音声の各行がその場で更新され、正規化した最終行が戻り値と一致することを確認します。この前提が崩れた場合は停止します。
-
-- **LoRA とキャッシュの確認**
-  - `step` の直前と各音源の変換直後に、参照用のバイパス LoRA が有効かを確認します。
-  - 音源ごとに150個のアダプターすべてが実行されたかも確認し、足りなければ対象の音源と実行数を示して停止します。
-  - キャッシュの準備で `CLIP` が完全に降ろされた場合は、`CLIP` を1回だけ再読み込みします。その直後に、ComfyUI の `loaded_models()` とキャッシュ側の `loaded_size()` でキャッシュが残っているかを確認します。
-  - LoRA かキャッシュを維持できなければ停止します。
-
-- **MS2 と KSampler**
-  - MS2 はチェックポイントのデコーダーを使います。
-  - [KSampler](https://github.com/Comfy-Org/ComfyUI/blob/v0.50.0/nodes.py) が切り取りの長さを `LATENT` に保持します。
-  - 必要な引数を渡せない場合や、参照情報の欠落、長さの不整合を検出した場合はエラーで停止します。
-
-### テストの実行
+## テスト
 
 このリポジトリで次を実行します。
 
@@ -212,9 +179,7 @@ seed を1だけずらすと、6回中5回は前回と同じ音楽生成用の se
 python -m unittest discover -s tests -v
 ```
 
-- CPU 結合テストは、ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定します。
-- `ACE_BASELINE_DIR` に別のバージョンをチェックアウトしたフォルダーを指定すると、両バージョンの統合ノードと現在の3ノード構成の結果を比較できます。
-- テストは一時的な重みを作り、MS2 を合成音用の簡易処理に置き換え、縮小 LM の plan と ABC は固定のテキストを使います。
+CPU 結合テストは、ComfyUI の依存パッケージを導入し、`COMFYUI_DIR` に v0.50.0 のフォルダーを指定して実行します。
 
 ## 対応環境とライセンス
 
